@@ -21,14 +21,14 @@ def _parse_ids(value: str):
 Examples:
 
   # Typical route: Shanghai (ID 7112) -> Moscow (ID 7037), 28t, 40ft
-  python -m cli route-query --departure 7112 --destination 7037 --weight 28000 --type 40 --date 2024-01-15
+  python -m cli route-query --departure 7112 --destination 7037 --weight 28 --type 40 --date 2024-01-15
 
   # Multiple departure points
-  python -m cli route-query --departure "7112,7113" --destination 7037 --weight 28000 --type 20 --date 2024-01-15
+  python -m cli route-query --departure "7112,7113" --destination 7037 --weight 20 --type 20 --date 2024-01-15
 
   # Demo user query
   python -m cli route-query --departure 7112 --destination 7037 \
-      --weight 28000 --type 40 --date 2024-01-15 --demo-uid demo123
+      --weight 28 --type 40 --date 2024-01-15 --demo-uid demo123
 """,
 )
 @click.option("--date", required=True, help="Dispatch date (YYYY-MM-DD)")
@@ -40,7 +40,10 @@ Examples:
               help="External departure point IDs (comma or space-separated)")
 @click.option("--destination-ext", "destination_ext_raw", default="",
               help="External destination point IDs (comma or space-separated)")
-@click.option("--weight", required=True, type=float, help="Cargo weight")
+@click.option(
+    "--weight", required=True, type=float,
+    help="Cargo weight in tons (must fit the container's weight_from..weight_to)",
+)
 @click.option("--type", "container_type", required=True, type=int, help="Container size in feet (20 or 40)")
 @click.option("--demo-uid", default=None, help="Demo user UID (uses X-Demo-User-UID header)")
 @click.option("--api-url", default=None, help="API base URL override")
