@@ -3,6 +3,8 @@
 This file serves as a persistent cache for AI agents working on this project.
 Read this first to understand conventions, structure, and constraints.
 
+> **Termux (Android) port** (commit prefix `Termux:`) lives entirely in `termux/` — read [`termux/AGENTS.md`](./termux/AGENTS.md) (its persistent memory) and [`termux/README.md`](./termux/README.md) (the guide) before touching it; this root file is never modified by port work.
+
 ---
 
 ## Project Overview
