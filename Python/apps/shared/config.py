@@ -42,6 +42,7 @@ class Settings(BaseSettings):
 
     # LOGGING
     LOG_LEVEL: str = "INFO"
+    LOG_DIR: Path = Path("/var/log/app")
 
     # REDIS
     REDIS_HOST: str = "redis"

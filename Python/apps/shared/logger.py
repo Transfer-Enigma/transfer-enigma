@@ -1,8 +1,9 @@
 import logging
+import os
 import sys
 from logging.handlers import RotatingFileHandler
 
-LOG_DIR = "/var/log/app"
+from .config import get_settings
 
 _FORMAT = "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
 _DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
@@ -34,8 +35,11 @@ def setup_logging(
     _console_handler.setFormatter(logging.Formatter(_FORMAT, _DATE_FORMAT))
     root.addHandler(_console_handler)
 
+    log_dir = get_settings().LOG_DIR
+    os.makedirs(log_dir, exist_ok=True)
+
     _file_handler = RotatingFileHandler(
-        f"{LOG_DIR}/{app_name}.log",
+        f"{log_dir}/{app_name}.log",
         maxBytes=10 * 1024 * 1024,
         backupCount=5,
     )
