@@ -1,0 +1,33 @@
+# Termux: keep MariaDB inside a phone-sized memory budget.
+#
+# The packaged MariaDB ships no tuning of its own ($PREFIX/etc/my.cnf.d is
+# empty), so it runs on server-class defaults: performance_schema reserves a
+# large fixed chunk and innodb_buffer_pool_size=128M is only the floor.
+# On this device the stack shares RAM with Android itself, and the OOM killer
+# already picked mysqld once while the whole stack + pytest were running
+# (termux/README.md, "OOM" gotcha).
+#
+# Installed to $PREFIX/etc/my.cnf.d/termux-memory.cnf by setup-services.sh.
+# Values are deliberately conservative: the database holds a handful of
+# tables (routes, points, services, settings, cache_policies).
+[mysqld]
+performance_schema = OFF
+
+innodb_buffer_pool_size = 64M
+innodb_buffer_pool_instances = 1
+innodb_log_buffer_size = 4M
+innodb_flush_log_at_trx_commit = 1
+
+key_buffer_size = 8M
+tmp_table_size = 16M
+max_heap_table_size = 16M
+table_open_cache = 256
+
+# Small per-connection buffers: 50 connections x ~2M stays under 100M.
+max_connections = 50
+thread_cache_size = 8
+sort_buffer_size = 256K
+read_buffer_size = 256K
+read_rnd_buffer_size = 256K
+join_buffer_size = 256K
+thread_stack = 256K
