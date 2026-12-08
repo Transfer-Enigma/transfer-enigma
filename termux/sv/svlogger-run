@@ -1,0 +1,11 @@
+#!/data/data/com.termux/files/usr/bin/sh
+# Shared runit log runner.
+#
+# Symlinked to <service>/log/run by termux/scripts/setup-services.sh.
+# Mirrors the packaged $PREFIX/share/termux-services/svlogger, but lives in
+# the repository so our services are defined in one place.
+#
+# runit executes it with cwd = <service>/log, and svlogger derives the
+# service name from that path, so the working directory must not be changed.
+svlogger="${PREFIX:-/data/data/com.termux/files/usr}/share/termux-services/svlogger"
+exec "$svlogger" "$@"

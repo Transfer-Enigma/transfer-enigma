@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# runit service: auth backend (port 8081).
+#
+# Equivalent of the `auth` service in docker-compose.yml. Note that
+# entrypoints/auth/main.py does NOT call load_dotenv() (the docker image
+# relied on compose `env_file:`), so export_shell_env below in
+# run-uvicorn.sh is the only source of DB_* / JWT_* variables here.
+exec 2>&1
+# Resolve the symlink: $0 is $PREFIX/var/service/auth/run, not the repo file.
+_SELF="$(readlink -f -- "$0")"
+exec "$(CDPATH='' cd -- "$(dirname -- "$_SELF")/../../scripts" && pwd)/run-uvicorn.sh" \
+    entrypoints.auth.main:app 8081

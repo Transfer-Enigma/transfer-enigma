@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# runit service: redis-compatible cache store (Valkey in docker-compose).
+#
+# The Termux repository currently ships `redis` 8.x but no `valkey` server
+# package (only `valkey-static`), so redis stands in for the
+# `valkey/valkey:alpine` image. redis-py speaks RESP and is indifferent to
+# the server flavour, so no application code changes are needed.
+#
+# Flags mirror the `command:` of the `redis` service in docker-compose.yml;
+# the compose `user: 999:999` is meaningless here since Termux has no
+# privilege separation.
+exec 2>&1
+
+# Resolve the symlink: $0 is $PREFIX/var/service/redis/run, not the repo file.
+_SELF="$(readlink -f -- "$0")"
+
+# shellcheck source=../../scripts/lib.sh
+. "$(CDPATH='' cd -- "$(dirname -- "$_SELF")/../../scripts" && pwd)/lib.sh"
+
+# Data lives outside the repository (Termux-side state, like $PREFIX/var/log/sv):
+# nothing the stack writes may pollute the working tree, and the repo's
+# config/redis/data/ .gitkeep belongs to the docker layout only.
+DATA_DIR="$PREFIX/var/lib/termux-redis"
+mkdir -p "$DATA_DIR"
+
+exec redis-server \
+    --bind 127.0.0.1 \
+    --port 6379 \
+    --dir "$DATA_DIR" \
+    --save 900 1 \
+    --save 300 10 \
+    --save 60 10000 \
+    --appendonly yes \
+    --maxmemory 512mb \
+    --maxmemory-policy volatile-lru

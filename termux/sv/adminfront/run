@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# runit service: admin-frontend vite dev server (dev mode only).
+#
+# Equivalent of the `adminfront` service in docker-compose.hot-dev.yml:
+# `command: ["start"]` with PORT/ADMIN_FRONT_PORT, VITE_PUBLIC_URL=/admin.
+# vite.config.js reads `server.port` from process.env.PORT, and `base`
+# from VITE_PUBLIC_URL, so both must be exported here.
+exec 2>&1
+
+# Resolve the symlink: $0 is $PREFIX/var/service/adminfront/run, not the repo file.
+_SELF="$(readlink -f -- "$0")"
+
+# shellcheck source=../../scripts/lib.sh
+. "$(CDPATH='' cd -- "$(dirname -- "$_SELF")/../../scripts" && pwd)/lib.sh"
+export_shell_env
+
+ADMIN_FRONT_PORT_VALUE="$(port_or 3001 "${ADMIN_FRONT_PORT:-}")"
+export PORT="$ADMIN_FRONT_PORT_VALUE"
+export VITE_PUBLIC_URL="/admin"
+export DANGEROUSLY_DISABLE_HOST_CHECK="true"
+
+cd "$REPO_ROOT/Node/apps/admin-frontend"
+exec npm run start

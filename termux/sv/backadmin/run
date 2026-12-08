@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# runit service: admin backend (port 8082).
+#
+# Equivalent of the `backadmin` service in docker-compose.yml.
+exec 2>&1
+# Resolve the symlink: $0 is $PREFIX/var/service/backadmin/run, not the repo file.
+_SELF="$(readlink -f -- "$0")"
+exec "$(CDPATH='' cd -- "$(dirname -- "$_SELF")/../../scripts" && pwd)/run-uvicorn.sh" \
+    entrypoints.admin.main:app 8082
