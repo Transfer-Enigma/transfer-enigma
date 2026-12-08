@@ -1,0 +1,3 @@
+!.env.termux
+# Runtime marker written by scripts/start.sh (dev|prod)
+/.runtime-mode
