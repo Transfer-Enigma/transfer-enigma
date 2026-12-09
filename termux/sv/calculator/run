@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# runit service: user-facing route calculator (port 8080).
+#
+# Equivalent of the `calculator` service in docker-compose.yml. Environment
+# (including RESOURCES_BASE_PATH, which docker set to /workspace) is loaded
+# by run-uvicorn.sh via export_shell_env.
+exec 2>&1
+# runsv executes this file through the symlink in $PREFIX/var/service/<svc>/,
+# so $0 is that symlink and `dirname $0/../..` would resolve to $PREFIX/var.
+# Resolve the real path first.
+_SELF="$(readlink -f -- "$0")"
+exec "$(CDPATH='' cd -- "$(dirname -- "$_SELF")/../../scripts" && pwd)/run-uvicorn.sh" \
+    entrypoints.user.main:app 8080

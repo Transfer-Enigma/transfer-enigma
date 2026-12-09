@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# runit service: user-frontend vite dev server (dev mode only).
+#
+# Equivalent of the `frontend` service in docker-compose.hot-dev.yml:
+# `command: ["run", "dev"]` -> `vite --host 0.0.0.0`.
+exec 2>&1
+
+# Resolve the symlink: $0 is $PREFIX/var/service/frontend/run, not the repo file.
+_SELF="$(readlink -f -- "$0")"
+
+# shellcheck source=../../scripts/lib.sh
+. "$(CDPATH='' cd -- "$(dirname -- "$_SELF")/../../scripts" && pwd)/lib.sh"
+export_shell_env
+
+FRONTEND_PORT_VALUE="$(port_or 5173 "${FRONTEND_PORT:-}")"
+
+cd "$REPO_ROOT/Node/apps/user-frontend"
+exec npm run dev -- --port "$FRONTEND_PORT_VALUE"
