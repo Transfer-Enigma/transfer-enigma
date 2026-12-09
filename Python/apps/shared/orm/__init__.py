@@ -6,6 +6,7 @@ from .container import ContainerModel, ContainerType
 from .demo_guest import DemoGuestModel
 from .drop import DropModel
 from .point import PointModel
+from .point_synonym import PointSynonymApplyMode, PointSynonymLang, PointSynonymModel
 from .route import (
     ContainerOwner,
     ContainerShipmentTerms,
@@ -30,6 +31,9 @@ __all__ = [
     "DemoGuestModel",
     "DropModel",
     "PointModel",
+    "PointSynonymApplyMode",
+    "PointSynonymLang",
+    "PointSynonymModel",
     "PriceModel",
     "RouteModel",
     "RouteType",
