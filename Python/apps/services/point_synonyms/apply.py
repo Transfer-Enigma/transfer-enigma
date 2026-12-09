@@ -24,6 +24,18 @@ def point_columns(fields_config: UploaderFieldsConfig) -> dict[str, str | None]:
     return columns
 
 
+async def load_search_synonyms(session: AsyncSession) -> list[PointSynonymModel]:
+    """Return SEARCH-mode rules used by the user frontend point filter.
+
+    No ordering is imposed: consumers group the rows by language and match
+    any entry, so the response order carries no meaning.
+    """
+    result = await session.execute(
+        select(PointSynonymModel).where(PointSynonymModel.apply_mode == PointSynonymApplyMode.SEARCH)
+    )
+    return list(result.scalars())
+
+
 async def load_synonym_rules(session: AsyncSession) -> list[tuple[str, str, str]]:
     """Return ``(lang, synonym, origin)`` triples for LOAD-mode rules.
 

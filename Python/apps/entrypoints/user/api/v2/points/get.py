@@ -14,16 +14,33 @@ from data.internal.aggregators.transformers.points import transform_points as ma
 from data.settings.cached import get_setting_cached
 from entrypoints.user.dependencies.auth_context import AuthContext, get_auth_context
 from entrypoints.user.schemas.errors import RouteError
-from entrypoints.user.schemas.get_points_responses import PointsDataResponse
+from entrypoints.user.schemas.get_points_responses import PointsDataResponse, PointSynonymResponse
+from services.point_synonyms.apply import load_search_synonyms
 from services.points.group import (
     group_companies,
     group_transfers,
     raw_point_from_dict,
 )
+from shared.database import get_database
 from shared.orm.company import CompanyModel
 from shared.orm.point import PointModel
+from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/v2/points", tags=["v2", "points"])
+
+
+@router.get("/synonyms", response_model=list[PointSynonymResponse])
+async def point_synonyms(
+    auth: Annotated[AuthContext, Depends(get_auth_context)],
+    db_session: Annotated[AsyncSession, Depends(get_database().session)],
+):
+    # The dependency resolves a demo header first and falls back to the JWT
+    # check otherwise, so both kinds of clients get the synonyms; an anonymous
+    # request is rejected only while user auth checks are enabled.
+    responses = [PointSynonymResponse.from_model(model) for model in await load_search_synonyms(db_session)]
+    # Mirror _prepare_rule: a rule whose origin is empty after port-stripping
+    # (legacy "(port)"-only rows) is dropped entirely, not exposed empty.
+    return [response for response in responses if response.origin]
 
 
 def _strip_demo_fields_from_points(data: list, auth: AuthContext, excluded_fields: list[str] | None = None) -> None:
