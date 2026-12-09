@@ -24,6 +24,13 @@ def point_columns(fields_config: UploaderFieldsConfig) -> dict[str, Lang | None]
     return columns
 
 
+async def load_search_synonyms(session: AsyncSession) -> list[PointSynonymModel]:
+    result = await session.execute(
+        select(PointSynonymModel).where(PointSynonymModel.apply_mode == PointSynonymApplyMode.SEARCH)
+    )
+    return list(result.scalars())
+
+
 async def load_synonym_rules(session: AsyncSession) -> list[tuple[Lang, str, str]]:
     """LOAD rules as (lang, synonym, origin) triples.
 
