@@ -1,10 +1,13 @@
-from pydantic import BaseModel, ConfigDict, Field
+import json
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from shared.orm import SettingType
 from shared.orm.cache_policy import CachePolicyModel
 from shared.orm.company import CompanyModel
 from shared.orm.container import ContainerModel
 from shared.orm.drop import DropModel
 from shared.orm.point import PointModel
+from shared.orm.point_synonym import PointSynonymApplyMode, PointSynonymLang, PointSynonymModel
 from shared.orm.route import PriceModel, RouteModel, ServicePriceModel
 from shared.orm.service import ServiceModel
 from shared.orm.setting import SettingModel
@@ -61,6 +64,125 @@ class PointResponse(BaseModel):
             country=model.country,
             RU_city=model.RU_city,
             RU_country=model.RU_country,
+        )
+
+
+class PointSynonymFields(BaseModel):
+    lang: PointSynonymLang
+    origin: str = Field(min_length=1, max_length=100)
+    synonyms: list[str]
+    apply_mode: PointSynonymApplyMode
+
+    @field_validator("lang", mode="before")
+    @classmethod
+    def normalize_lang(cls, value: str | PointSynonymLang) -> str:
+        return str(value).strip().upper()
+
+    @field_validator("apply_mode", mode="before")
+    @classmethod
+    def normalize_apply_mode(cls, value: str | PointSynonymApplyMode) -> str:
+        return str(value).strip().upper()
+
+    @field_validator("origin", mode="before")
+    @classmethod
+    def normalize_origin(cls, value: object) -> str:
+        # Strip before the length constraints run, so a padded value is
+        # measured by what will actually be stored.
+        if not isinstance(value, str):
+            raise ValueError("origin must be a string")
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("origin must not be empty")
+        return normalized
+
+    @field_validator("synonyms", mode="before")
+    @classmethod
+    def parse_synonyms(cls, value: list[str]) -> list[str]:
+        if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+            raise ValueError("synonyms must be a JSON array of strings")
+        result = list(dict.fromkeys(item.strip() for item in value if item.strip()))
+        return result
+
+    @model_validator(mode="after")
+    def drop_synonyms_equal_to_origin(self) -> PointSynonymFields:
+        # A synonym equal to the origin (case-insensitive) can never match a
+        # different name — the LOAD/merge loaders drop it too, so drop it at
+        # write time instead of storing a dead entry.
+        origin_key = self.origin.casefold()
+        self.synonyms = [synonym for synonym in self.synonyms if synonym.casefold() != origin_key]
+        return self
+
+
+class PointSynonymCreate(PointSynonymFields):
+    pass
+
+
+class PointSynonymUpdate(PointSynonymFields):
+    pass
+
+
+class PointSynonymPatch(BaseModel):
+    lang: PointSynonymLang | None = None
+    origin: str | None = Field(default=None, min_length=1, max_length=100)
+    synonyms: list[str] | None = None
+    apply_mode: PointSynonymApplyMode | None = None
+
+    @field_validator("lang", mode="before")
+    @classmethod
+    def normalize_lang(cls, value: str | PointSynonymLang | None) -> str | None:
+        return str(value).strip().upper() if value is not None else None
+
+    @field_validator("apply_mode", mode="before")
+    @classmethod
+    def normalize_apply_mode(cls, value: str | PointSynonymApplyMode | None) -> str | None:
+        return str(value).strip().upper() if value is not None else None
+
+    @field_validator("origin", mode="before")
+    @classmethod
+    def normalize_origin(cls, value: object) -> str | None:
+        if value is None:
+            return None
+        # Strip before the length constraints run, so a padded value is
+        # measured by what will actually be stored.
+        if not isinstance(value, str):
+            raise ValueError("origin must be a string")
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("origin must not be empty")
+        return normalized
+
+    @field_validator("synonyms", mode="before")
+    @classmethod
+    def parse_synonyms(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
+        return PointSynonymFields.parse_synonyms(value)
+
+    @model_validator(mode="after")
+    def reject_explicit_nulls(self) -> PointSynonymPatch:
+        """A field sent as explicit null is a client bug: reject it instead of
+        silently ignoring it. Omitting the field keeps its current value."""
+        null_fields = [name for name in self.model_fields_set if getattr(self, name) is None]
+        if null_fields:
+            raise ValueError(f"fields {sorted(null_fields)} must not be null; omit them to keep their values")
+        return self
+
+
+class PointSynonymResponse(BaseModel):
+    id: int  # noqa: A003
+    lang: PointSynonymLang
+    origin: str
+    synonyms: list[str]
+    apply_mode: PointSynonymApplyMode
+
+    @classmethod
+    def from_model(cls, model: PointSynonymModel) -> PointSynonymResponse:
+        return cls(
+            id=model.id,
+            lang=model.lang,
+            origin=model.origin,
+            synonyms=json.loads(model.synonyms),
+            apply_mode=model.apply_mode,
         )
 
 
