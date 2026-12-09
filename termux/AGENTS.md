@@ -5,28 +5,34 @@ Persistent memory for the Termux port: how to work with the system here.
 change, dependency update, new file) — the root `AGENTS.md` carries only a
 one-line pointer to this file, so anything not recorded here does not exist
 for future sessions. Commit prefixes: `Termux:` (or `Nginx:`/`Python:`/`Docs:`
-when the change is strictly that module). Narrative guide: [`termux/README.md`](./README.md).
+when the change is strictly that module; the shared generator/launcher uses
+`Stack:`/`Scripts:` — see the root `AGENTS.md`). Narrative guide: [`termux/README.md`](./README.md).
 
 ---
 
-## Isolation rule (branch policy)
+## Scope rule (branch policy)
 
-**Nothing outside `termux/` may be modified**, docs included. Exactly three
-exceptions are approved; **no fourth file may be added without a decision
-recorded here**:
+Port code lives **inside `termux/`**, docs included. The old "nothing outside
+`termux/`" isolation of `feature/termux-support` no longer applies: the
+stack-generator work (commits `Stack:`/`Scripts:`) made the root Makefile dispatch
+to this port and added the shared config generator. Root files it owns:
 
-| File | Allowed change | Its own commit |
-|---|---|---|
-| `Python/apps/shared/logger.py` | log directory comes from settings instead of a hardcoded `/var/log/app` | `Python: Make logger path configurable` |
-| `Python/apps/shared/config.py` | `LOG_DIR` field (env-driven, default `/var/log/app` unchanged) | same commit as above |
-| root `AGENTS.md` | **one pointer line** to this file, nothing else | inside the docs commit |
+| Root file | Role |
+|---|---|
+| `Makefile` | platform dispatch — `PLATFORM=desktop\|termux\|auto` (auto via `uname`); on Android every target runs `termux/scripts/*` |
+| `.gitignore` | ignores `/generated/` and `/docker-compose.generated*.yml` |
+| root `AGENTS.md` | commit prefixes (`Stack:`, `Scripts:`), the Makefile table, one pointer line to this file |
+| `tools/stackgen/` | `@VAR@` config generator; `make stack-check` byte-compares templates with the reference files |
+| `scripts/stack-up.sh` | desktop launcher: render the config, then `docker compose up` |
 
-Consequences to keep honoring:
-- root `Makefile`, root `.gitignore`, `Node/apps/admin-frontend/.gitignore` stay
-  **byte-identical to master** — all commands are `make -C termux <target> [ARGS=...]`
-  via `termux/Makefile`;
-- documentation lives **only** in `termux/README.md` + this file — never create
-  files in `docs/` for the port;
+Rules still in force:
+- port-only fixes (scripts, runit, nginx, this file + `termux/README.md`) never
+  touch Python/Node/config — that still needs a decision recorded here;
+- the two logger exceptions remain: `Python/apps/shared/logger.py` +
+  `Python/apps/shared/config.py` (commit `Python: Make logger path configurable`,
+  `LOG_DIR` env-driven, default `/var/log/app` unchanged);
+- documentation for the port lives **only** in `termux/README.md` + this file —
+  never create files in `docs/` for the port;
 - runtime artifacts stay inside `termux/` or outside the repo: app logs →
   `termux/logs/` (`Settings.LOG_DIR`, exported by `export_shell_env()`), redis data →
   `$PREFIX/var/lib/termux-redis`, runit logs → `$PREFIX/var/log/sv/`. `config/redis/data/`
@@ -37,8 +43,8 @@ Consequences to keep honoring:
 
 **Verification after any restructuring:**
 ```bash
-git diff master..HEAD --name-only | grep -v '^termux/'   # -> exactly the 3 files above
-git status --short                                        # -> no port files (dist/PLAN/resources excepted)
+git status --short      # -> no unexpected files (dist/PLAN/resources excepted)
+make stack-check        # -> templates still match the reference files
 ```
 
 ---
@@ -52,22 +58,27 @@ for the gone `valkey` package), MariaDB; one-shots (`db-provision`/`migrate`/`in
 are executed by `termux/scripts/start.sh`, never under runit (runsv would restart them
 forever).
 
-Everything is run from the repository root; the target list lives in `termux/Makefile`:
+Everything is run from the repository root through the **root `Makefile`**, which
+detects the platform (`uname` → `PLATFORM=termux|desktop`, default `auto`) and on
+Android dispatches to `termux/scripts/*`; pass `PLATFORM=desktop` to force the
+docker path or `PLATFORM=termux` to force these scripts:
 
 | Task | Command |
 |---|---|
-| install: pkgs + venv + frontends + runit services | `make -C termux install [ARGS=...]` |
-| dev group + lint tooling | `make -C termux install-dev` |
-| (re)install runit services | `make -C termux setup [ARGS=--autostart --dev]` |
-| bring the stack up / down | `make -C termux start [ARGS=--dev]` / `stop [ARGS=--all]` |
-| service states + port probe | `make -C termux status` |
-| alembic | `make -C termux migrate [ARGS=...]` |
-| build both frontends | `make -C termux build-front` |
-| pytest (native, SQLite in-memory) | `make -C termux test [ARGS=--stop-stack]` |
-| lint (isort + flake8) | `make -C termux lint` |
+| install: pkgs + venv + frontends + runit services | `make install [ARGS=...]` |
+| dev group + lint tooling | `make install-dev` |
+| (re)install runit services | `make setup [ARGS=--autostart --dev]` |
+| bring the stack up / down | `make start [ARGS=--dev]` / `stop [ARGS=--all]` (`make prod` / `make dev` are the cross-platform names) |
+| service states + port probe | `make status` |
+| alembic | `make migrate [ARGS=...]` |
+| build both frontends | `make build-front` |
+| pytest (native, SQLite in-memory) | `make test [ARGS=--stop-stack]` |
+| lint (isort + flake8) | `make lint` |
+| config templates vs references | `make stack-check` (pure Python, both platforms) |
 
 Layout: `termux/.env.termux` (env overrides), `termux/nginx/{nginx,nginx-dev}.conf`
-(`@VAR@` placeholders — never `${VAR}`, nginx owns `$uri`), `termux/scripts/*.sh`,
+(`@VAR@` placeholders — never `${VAR}`, nginx owns `$uri`; they are the golden
+references `tools/stackgen` checks against), `termux/scripts/*.sh`,
 `termux/sv/*/run`. `$PREFIX/var/service/<svc>/` is a real directory; `run`/`log/run`
 are symlinks into the repo, so `sv-enable`/`sv-disable` never write `down` markers
 into the working tree.
@@ -89,8 +100,8 @@ when a request returns a bare `Internal Server Error`.
   (venv is created `--system-site-packages`). `lib.sh` exports `UV_NO_SYNC=1`, otherwise every
   `uv run`/alembic call starts a background `uv sync`; scripts call `.venv/bin/python` directly.
 - The dev group cannot go through `uv sync`/`install.sh` (ipython → psutil refuses Android) →
-  `make -C termux install-dev`. **`make lint-backend` does not work here** →
-  `make -C termux lint` (isort + flake8 from the venv; `mypy` has no Termux package — run it on
+  `make install-dev`. **`make lint-backend` does not work here** →
+  `make lint` (isort + flake8 from the venv; `mypy` has no Termux package — run it on
   CI/PC; `black` is not a project check at all and must stay out of lint.sh).
 - **abi3 wheels do not work on Termux** (no exported `PyBaseObject_Type`, no
   `NEEDED libpython3.14.so`); plain cp314 wheels are fine. `install.sh` excludes
@@ -154,7 +165,7 @@ Import is **native** here (no Docker `backend_admin`): nginx `:8090` → `/admin
 - **Schema prerequisite**: `routes.comment`/`routes.timetable` must be `TEXT` (migration
   `v2_13_routes_text`, on the `fix/gsheets-import-and-route-query` branch) — otherwise the import
   dies with `(1406, Data too long for column 'timetable' at row 1)` on a 426-char voyage schedule.
-  Apply with `make -C termux migrate`.
+  Apply with `make migrate`.
 - **`route-query --weight` is in TONNES** (matched directly against `containers.weight_from/weight_to`
   0/24/28): `--weight 20000` matches nothing → use `--weight 20`.
 - **Known, accepted data warnings** (owner's decision): 13 `МОРЕ` rows with enum values outside

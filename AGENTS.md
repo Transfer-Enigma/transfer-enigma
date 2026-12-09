@@ -3,7 +3,7 @@
 This file serves as a persistent cache for AI agents working on this project.
 Read this first to understand conventions, structure, and constraints.
 
-> **Termux (Android) port** (commit prefix `Termux:`) lives entirely in `termux/` — read [`termux/AGENTS.md`](./termux/AGENTS.md) (its persistent memory) and [`termux/README.md`](./termux/README.md) (the guide) before touching it; this root file is never modified by port work.
+> **Termux (Android) port** (commit prefix `Termux:`) lives in `termux/` — read [`termux/AGENTS.md`](./termux/AGENTS.md) (its persistent memory) and [`termux/README.md`](./termux/README.md) (the guide) before touching it. The root `Makefile` dispatches every target to the port on Android (`PLATFORM=auto|termux|desktop`); the root files the stack-generator work may change (`Makefile`, `.gitignore`, this file, `tools/stackgen/`, `scripts/stack-up.sh`, prefixes `Stack:`/`Scripts:`) are listed in `termux/AGENTS.md`.
 
 ---
 
@@ -125,11 +125,12 @@ Node/apps/
 
 ```
 config/
-├── nginx/conf/           # Nginx templates (production + dev)
+├── nginx/conf/           # Nginx templates (production + dev) — references for tools/stackgen
 ├── database/             # SQL dumps, dev DB init, backup volumes
 └── ...
 
-scripts/                  # Dev workflow scripts (run, stop, rebuild, migrate)
+scripts/                  # Dev workflow scripts (prod-update, cache tests, stack-up launcher)
+tools/stackgen/          # @VAR@ config generator (compose + nginx) + golden `check`
 ```
 
 ### Build
@@ -294,6 +295,8 @@ Module prefixes:
 - `Admin Frontend:` — React app only
 - `Database:` — Alembic migrations, SQL scripts
 - `Nginx:` — Nginx config changes
+- `Stack:` — config generator (`tools/stackgen/`) and generated stack configs
+- `Scripts:` — launcher/helper scripts (`scripts/*.sh`)
 - `Docs:` — Documentation only
 - `CI:` — CI/CD workflow changes
 
@@ -301,6 +304,7 @@ Module prefixes:
 - Before each Python commit: `make lint-backend` — this catches lint/type errors early, avoiding fix commits on top
 - Before each Node commit: `make lint-frontend`
 - Fix any lint/type errors before committing
+- On Termux `make lint-backend` cannot run (the `dev` group dies on psutil/Android); `make lint` auto-dispatches to `termux/scripts/lint.sh` there (isort + flake8 only — mypy runs on CI/PC)
 
 ### CI Workflows
 - `project-lint.yml` — pre-commit + ESLint, runs on every PR
@@ -411,6 +415,7 @@ shared ───┬── entrypoints/auth
 - Python: `make lint-backend`
 - Frontends: `make lint-frontend`
 - Both: `make lint`
+- On Termux: `make lint` (auto-dispatch to `termux/scripts/lint.sh`; `lint-backend` cannot run there)
 
 ---
 
@@ -609,16 +614,30 @@ All output is JSON by default (for AI/script parsing).
 
 ## Makefile (`Makefile`)
 
+**Platform dispatch:** `PLATFORM=desktop|termux|auto` (default `auto` — detects
+Android via `uname`). On Termux every target runs the `termux/scripts/*`
+counterpart; docker-only targets fail with a hint there, and the Termux-only
+targets (`install`, `install-dev`, `setup`, `start`, `stop`, `status`, `migrate`,
+`build-front`) fail with a hint on desktop.
+
 | Target | Description |
 |--------|-------------|
-| `make build` | Docker buildx bake (all targets) |
-| `make prod` | `docker compose up` — Ctrl+C runs `down` |
-| `make dev` | `docker compose -f docker-compose.hot-dev.yml up` — Ctrl+C runs `stop-dev.sh` |
-| `make test` | `docker compose -f docker-compose.test.yml run --rm test-runner` — pytest in Docker (profile `test`) |
-| `make lint` | Backend + frontend lint |
-| `make lint-backend` | pre-commit (black, isort, flake8, mypy) via uv |
+| `make build` | Docker buildx bake (all targets) — desktop only |
+| `make prod` / `make dev` | Render the config first (`scripts/stack-up.sh` → `tools/stackgen`), then `docker compose up` — Ctrl+C runs `down` in the same shell; on Termux → `termux/scripts/start.sh [--dev]` |
+| `make stop-prod` / `make stop-dev` | `docker compose down` against the tracked reference files; on Termux → `termux/scripts/stop.sh` |
+| `make stack-up [PRESET=…]` | Generic preset + service set: `make stack-up PRESET=hot-dev calculator auth` (same Ctrl+C trap) |
+| `make stack-down [PRESET=…]` | Stop that preset's project against its reference compose file |
+| `make stack-check` | `stackgen.py check` — templates byte-equal to the reference files (both platforms) |
+| `make test` | `docker compose -f docker-compose.test.yml run --rm test-runner` — pytest in Docker (profile `test`); on Termux → native `termux/scripts/test.sh` |
+| `make lint` | Backend + frontend lint; on Termux → `termux/scripts/lint.sh` (isort + flake8) |
+| `make lint-backend` | pre-commit (black, isort, flake8, mypy) via uv — desktop only |
 | `make lint-frontend` | ESLint + build (user-frontend), ESLint (admin-frontend) |
-| `make alembic [args]` | `uv run --frozen alembic <args>` |
+| `make alembic [args]` | `uv run --frozen alembic <args>`; on Termux → `termux/scripts/migrate.sh` |
+
+Stack lifecycle: the generated files (`docker-compose.generated*.yml`,
+`generated/nginx/`) are gitignored runtime configuration and are **never deleted
+on exit**; `docker-compose.migrate.yml` / `docker-compose.test.yml` stay reference
+files (not generated).
 
 ---
 

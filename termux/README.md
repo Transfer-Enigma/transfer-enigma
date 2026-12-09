@@ -4,16 +4,22 @@
 поэтому все сервисы из `docker-compose*.yml` заменены на **runit-сервисы** (`termux-services`),
 а nginx используется обычным пакетом из `pkg`.
 
-**Изоляция порта:** все файлы, документация и команды живут **внутри `termux/`** —
-этот файл (гайд), `termux/AGENTS.md` (память агентов по порту), `termux/Makefile`
-(`make -C termux <цель>`), `termux/scripts/`, `termux/sv/`, `termux/nginx/`.
-Корневые `Makefile`/`.gitignore`/`AGENTS.md` порт не трогает: в корневом `AGENTS.md`
-только одна строка-указатель сюда. Два исключения вне `termux/` (закреплены в
-`termux/AGENTS.md`): `Python/apps/shared/logger.py` + `Python/apps/shared/config.py` —
-каталог логов читается из `Settings.LOG_DIR` (env `LOG_DIR`, по умолчанию прежний
-`/var/log/app`, создать который на Termux без root нельзя).
+**Область порта:** код порта живёт **внутри `termux/`** — этот файл (гайд),
+`termux/AGENTS.md` (память агентов по порту), `termux/scripts/`, `termux/sv/`,
+`termux/nginx/`. Команды запуска — из **корневого `Makefile`**: он сам определяет
+платформу (`uname` → `PLATFORM=termux|desktop`, по умолчанию `auto`) и на Android
+вызывает `termux/scripts/*`, поэтому здесь работают обычные `make install` /
+`make start` / `make lint` без суффиксов. Файлы вне `termux/`, которые добавила
+ветка `feature/stack-generator` (закреплены в `termux/AGENTS.md`): корневые
+`Makefile` (диспетчер платформ), `.gitignore` (`/generated/`,
+`/docker-compose.generated*.yml`), `AGENTS.md`, плюс общий генератор
+`tools/stackgen/` и лаунчер `scripts/stack-up.sh` (присоединки `Stack:`/`Scripts:`).
+Два исключения порта прежних веток — `Python/apps/shared/logger.py` +
+`Python/apps/shared/config.py`: каталог логов читается из `Settings.LOG_DIR`
+(env `LOG_DIR`, по умолчанию прежний `/var/log/app`, создать который на Termux
+без root нельзя).
 
-Ветка: `feature/termux-support`.
+Ветка: `feature/stack-generator` (на базе `feature/termux-support`).
 
 ---
 
@@ -52,20 +58,21 @@
 
 ```bash
 # 1. Системные пакеты (nginx, redis, python-pandas) + venv + фронтенды + runit-сервисы
-make -C termux install            # == termux/scripts/install.sh
-make -C termux install ARGS=--skip-frontends
+make install                     # == termux/scripts/install.sh
+make install ARGS=--skip-frontends
 termux/scripts/install.sh --skip-apt --skip-python   # только фронтенды
 
 # 1.5. Группа dev + линтеры (ipython, black, pre-commit, isort, flake8)
-make -C termux install-dev        # == termux/scripts/install-dev.sh
+make install-dev                 # == termux/scripts/install-dev.sh
 
 # 2. Поднять весь стек в правильном порядке
-make -C termux start              # == termux/scripts/start.sh
-make -C termux start ARGS=--dev   # dev: vite-серверы + nginx проксирует на них
+make start                       # == termux/scripts/start.sh
+make start ARGS=--dev            # dev: vite-серверы + nginx проксирует на них
+make dev                         # то же самое, каноничное имя (работает и на ПК)
 
 # 3. Контроль
-make -C termux status
-make -C termux stop
+make status
+make stop
 ```
 
 Приложение: `http://127.0.0.1:8090/` (с телефона — `http://<ip-телефона>:8090/`,
@@ -125,14 +132,14 @@ mysqld ─► db-provision ─► redis ─► alembic upgrade head ─► initi
 
 ## Режимы
 
-| | prod (`termux-start`) | dev (`termux-start ARGS=--dev`) |
+| | prod (`make start`) | dev (`make start ARGS=--dev`) |
 |---|---|---|
 | nginx | отдаёт `Node/apps/*/dist` напрямую | проксирует на vite `5173`/`3001` |
 | сервисы | `redis`, `calculator`, `auth`, `backadmin`, `nginx` | + `frontend`, `adminfront` |
 | uvicorn | обычный | с `--reload` |
 | конфиг nginx | `termux/nginx/nginx.conf` | `termux/nginx/nginx-dev.conf` |
 
-Переключение: остановить (`termux-stop`), запустить с другим флагом — `generate.sh`
+Переключение: остановить (`make stop`), запустить с другим флагом — `generate.sh`
 перерисует `$PREFIX/etc/nginx/nginx.conf` и проверит его через `nginx -t`.
 
 Проверка конфига без записи:
@@ -258,7 +265,7 @@ Failed to build `psutil==7.2.2` — "platform android is not supported"
 
 Поэтому все команды используют `--no-dev --group tests`, как продовый Dockerfile.
 
-Саму группу ставит **`termux/scripts/install-dev.sh`** (`make -C termux install-dev`):
+Саму группу ставит **`termux/scripts/install-dev.sh`** (`make install-dev`):
 та же поштучная схема, но со списком исключений — `psutil` (невыполним на Android),
 плюс `numpy`/`pandas`/`cryptography`/`watchfiles`, которые уже закрыты `pkg`
 или намеренно отсутствуют. Остальные 96 требований встают, включая `traitlets`,
@@ -269,7 +276,7 @@ dev-only пакет, ничего его в рантайме не использ
 
 Следствие: **`make lint-backend` на Termux не работает** (pre-commit тянет группу `dev`
 через `ipython → psutil` и строит изолированные окружения по хуку) — вместо него
-**`make -C termux lint`** (`termux/scripts/lint.sh`):
+**`make lint`** (`termux/scripts/lint.sh`, корневой Makefile сам диспетчеризует на Android):
 
 | Инструмент | Статус |
 |---|---|
@@ -279,7 +286,7 @@ dev-only пакет, ничего его в рантайме не использ
 | `black` | ⚠️ **намеренно не в линте**: его нет в `.pre-commit-config.yaml`, CI его не запускает — он бы заругался на 84 файла, которые CI считает нормальными. В venv стоит, ручной запуск: `Python/.venv/bin/black` |
 
 `lint.sh` принимает `--fix` (isort переписывает файлы), `--only isort|flake8` и
-произвольные пути. Перед коммитом на Termux гоняйте `make -C termux lint` — это
+произвольные пути. Перед коммитом на Termux гоняйте `make lint` — это
 ровно те проверки Python, которые сделает CI.
 
 ### 7. `sass-embedded` не работает на Android
@@ -455,8 +462,8 @@ OOM-киллер тихо убил `mysqld` и все три uvicorn, пока p
    `$PREFIX/etc/my.cnf.d/`) — `performance_schema=OFF`, `innodb_buffer_pool_size=64M`,
    `max_connections=50` и мелкие буферы. Добавка `mysqld`: **81 МБ вместо ~400 МБ**,
    весь стек — **~375 МБ**.
-2. **`termux/scripts/test.sh`** (его вызывает `make -C termux test`) — перед прогоном
-   сообщает, если стек поднят, а флаг `--stop-stack` (`make -C termux test ARGS=--stop-stack`)
+2. **`termux/scripts/test.sh`** (его вызывает `make test`) — перед прогоном
+   сообщает, если стек поднят, а флаг `--stop-stack` (`make test ARGS=--stop-stack`)
    останавливает его, чтобы освободить память. Тестам нужен SQLite, MySQL не нужен.
 3. Один тяжёлый процесс за раз: не гонять `npm ci`, `pytest` и сборку пакетов одновременно.
 
@@ -471,7 +478,6 @@ OOM-киллер тихо убил `mysqld` и все три uvicorn, пока p
 termux/
 ├── README.md              # этот гайд
 ├── AGENTS.md              # память агентов по порту (корневой AGENTS.md даёт лишь указатель)
-├── Makefile               # цели порта: make -C termux <target> [ARGS=...]
 ├── .gitignore             # пере-инклюз .env.termux + /.runtime-mode
 ├── .env.termux            # переопределения поверх корневого .env (коммитится)
 ├── .runtime-mode          # dev|prod, пишет start.sh (gitignored)
@@ -479,6 +485,8 @@ termux/
 ├── nginx/
 │   ├── nginx.conf         # prod: статика из */dist + proxy на 127.0.0.1:808x
 │   └── nginx-dev.conf     # dev: proxy на vite 5173/3001
+│                         # (оба — золотые эталоны для tools/stackgen, check сверяет
+│                         #  их байт-в-байт с шаблонами templates/termux-*.conf)
 ├── scripts/
 │   ├── lib.sh             # TERMUX_DIR/REPO_ROOT, export_shell_env, wait_for_port, режимы
 │   ├── install.sh         # пакеты + venv + фронтенды + сервисы
@@ -517,14 +525,15 @@ termux/
 ## Полезные команды
 
 ```bash
-make -C termux status                      # состояние сервисов + открытые порты
-sv status calculator                    # один сервис вручную
+make status                         # состояние сервисов + открытые порты
+sv status calculator                # один сервис вручную
 tail -f $PREFIX/var/log/sv/calculator/current
-termux/scripts/generate.sh --check   # проверить конфиг nginx
-make -C termux test                         # pytest без docker
-make -C termux lint                         # isort + flake8 (эквивалент lint-backend)
-make -C termux install-dev                  # добрать группу dev + линтеры
-make -C termux migrate ARGS="current"       # любой вызов alembic
+termux/scripts/generate.sh --check  # проверить конфиг nginx
+make test                           # pytest без docker
+make lint                           # isort + flake8 (эквивалент lint-backend)
+make install-dev                    # добрать группу dev + линтеры
+make migrate ARGS="current"         # любой вызов alembic
+make stack-check                    # сверка шаблонов tools/stackgen с эталонами
 sv disable calculator                    # автозапуск выкл, сервис останется работающим
 sv enable  calculator
 ```

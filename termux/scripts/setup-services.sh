@@ -107,7 +107,7 @@ if [ -f "$MYSQL_CNF_SRC" ] && [ -d "$MYSQL_CNF_DIR" ]; then
         cp "$MYSQL_CNF_SRC" "$MYSQL_CNF_DST"
         echo "setup-services.sh: installed MariaDB memory profile -> $MYSQL_CNF_DST"
         if pgrep mysqld >/dev/null 2>&1; then
-            echo "setup-services.sh: note: mysqld is running; restart it to apply (termux-stop/start)"
+            echo "setup-services.sh: note: mysqld is running; restart it to apply (make stop/start)"
         fi
     fi
 fi
