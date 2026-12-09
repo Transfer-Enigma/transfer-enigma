@@ -6,7 +6,7 @@ Existing rows are never touched.
 
 import logging
 
-from shared.database import Base, get_database
+from shared.database import get_database
 from shared.models.cache import CacheEntity
 from shared.orm.cache_policy import CachePolicyModel
 from sqlalchemy import select
@@ -74,8 +74,6 @@ async def ensure_cache_policies() -> None:
     the seeder only fills the gaps. Idempotent.
     """
     async with get_database().session_context() as session:
-        conn = await session.connection()
-        await conn.run_sync(Base.metadata.create_all)
         for source, entity, enabled, ttl, _description in _DEFAULT_CACHE_POLICIES:
             result = await session.execute(
                 select(CachePolicyModel).where(
