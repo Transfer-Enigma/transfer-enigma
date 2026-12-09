@@ -28,10 +28,17 @@ def format_date(date_str, try_another_variants=True):  # noqa: C901
     if pd.isna(date_str):
         return date_str
 
+    # Excel date cells are read by pandas as datetime/Timestamp objects (file upload path),
+    # while Google Sheets values come as strings. Normalize real dates to "YYYY-MM-DD".
+    if isinstance(date_str, datetime.datetime):
+        return date_str.date().isoformat()
+    if isinstance(date_str, datetime.date):
+        return date_str.isoformat()
+
     try:
         datetime.date.fromisoformat(date_str)
         return date_str
-    except ValueError:
+    except (ValueError, TypeError):
         pass
 
     ru_month_map = {
