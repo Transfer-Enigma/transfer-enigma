@@ -366,6 +366,7 @@ lookup — a lowercase code must never raise "валюта не найдена" 
     - `test_query_domain_expr.py` — ColumnRef, Condition, Connector
     - `test_query_domain_builder.py` — RouteBuilder API tests + DB-backed build tests
     - `test_resources_base_path.py` — settings/base-path resolution
+    - `test_routes_loading_helpers.py` — `format_date`: ISO / `DD.MM.YYYY` / `DD-Mon-YY` / `DD.Mon` strings, Excel date cells (`Timestamp`/`datetime` → ISO), `NaT`/`NaN`/`None`, invalid values → `None`
 - **Test DB**: SQLite in-memory (`sqlite+aiosqlite`). Tables created via `Base.metadata.create_all()`, **not** via Alembic migrations (migrations have MySQL-specific code).
 - **Auth mocks**: patch `get_demo_guest_by_uid`, `get_database`, and `request_auth` directly
 - **FESCO API mocks**: use `unittest.mock.patch` on `data.fesco.api_client` directly
@@ -597,6 +598,12 @@ All output is JSON by default (for AI/script parsing).
 - Settings endpoints update/delete the Redis value via `BackgroundTasks` (`set_settings_cache`/`delete_settings_cache`), including deleting the old key after a group/name rename
 
 **Cache management page** (admin frontend): `Node/apps/admin-frontend/src/pages/CachePolicies.tsx` — lists cache policies (source, entity, enabled, ttl), allows creating/deleting policies, editing only `enabled`/`ttl`, and invalidating one policy or all policies. Source field is shown only for multi-source entities and is a select of `CACHE_SOURCES` (`fesco`, `internal`) from `src/interfaces/CachePolicy.ts`. Wired at route `ROUTES.CACHE` (`/cache`) with a sidebar nav link. API client: `src/api/CachePolicies.ts`, interfaces: `src/interfaces/CachePolicy.ts`.
+
+**Admin data import** (`POST /admin/api/data/update-from-gsheets*`, `services/routes_loading/`):
+- Two sources: `GspreadDownloader` (Google Sheets → cell values arrive as **strings**) and `FileDownloader` (`pandas.read_excel` on the uploaded xlsx → **real Excel date cells become `pandas.Timestamp`**)
+- `format_date()` (`services/routes_loading/detail/helpers.py`) is the single normalization point for the `Валидность (Начало)`/`Валидность (Конец)` columns: `datetime.datetime`/`datetime.date`/`Timestamp` → `YYYY-MM-DD` ISO string (time part cut), then string formats (ISO, `DD.MM.YYYY`, `DD-Mon-YY`, `DD.Mon` current-year), unknown/invalid → `None` (row dropped with an `UnsupportedDateFormat` warning)
+- **Never pass a `Timestamp` to `date.fromisoformat()`** — it raises `TypeError: fromisoformat: argument must be str`, which escapes the `except ValueError` and becomes a 500; never rely on `str(timestamp)` either (`"2026-10-12 00:00:00"` is not parsed → all rows silently dropped)
+- `dtype=str` in `read_excel` is NOT a fix: it breaks numeric columns and `is_through` (`bool("0")` → `True`)
 
 ---
 
