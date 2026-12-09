@@ -6,7 +6,7 @@ from shared.orm.company import CompanyModel
 from shared.orm.container import ContainerModel
 from shared.orm.point import PointModel
 from shared.orm.service import ServiceModel
-from sqlalchemy import DateTime, Enum, ForeignKey, String, UniqueConstraint
+from sqlalchemy import DateTime, Enum, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 
@@ -86,8 +86,8 @@ class RouteModel(Base):
 
     effective_from: Mapped[datetime.date] = mapped_column(DateTime(timezone=False))
     effective_to: Mapped[datetime.date] = mapped_column(DateTime(timezone=False))
-    comment: Mapped[str | None] = mapped_column(String(255), nullable=True, default=None)
-    timetable: Mapped[str | None] = mapped_column(String(255), nullable=True, default=None)
+    comment: Mapped[str | None] = mapped_column(Text, nullable=True, default=None)
+    timetable: Mapped[str | None] = mapped_column(Text, nullable=True, default=None)
 
     is_through: Mapped[bool] = mapped_column(default=True)
 
