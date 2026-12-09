@@ -4,6 +4,7 @@ from typing import Any
 
 import pandas as pd
 from pandas import DataFrame
+from services.point_synonyms.apply import apply_point_synonyms, load_synonym_rules, point_columns
 from services.routes_loading.detail.helpers import format_date, none_filter, price_filter
 from services.routes_loading.detail.uploader import (
     create_dropp,
@@ -380,6 +381,11 @@ async def load_data(  # noqa: C901
     load_on_warnings: bool = False,
 ):
     warnings: list[Any] = []
+    synonym_rules = await load_synonym_rules(db_session)
+    columns = point_columns(fields_config)
+    for frame in (points_df, sea_routes_df, rail_routes_df, truck_routes_df, dropp_df):
+        if frame is not None:
+            apply_point_synonyms(frame, synonym_rules, columns)
     # cleanup DF points
     points_df = points_df.apply(lambda x: x.str.strip() if x.dtype == "str" else x)
     points_df = points_df.drop_duplicates(subset=["city", "country"], ignore_index=False)
