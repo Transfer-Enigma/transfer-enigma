@@ -165,7 +165,7 @@ def process_dropp_df(processed_dropp_df: DataFrame, warnings, fields_config: Upl
     )
 
     if missing_info:
-        warnings.append(("MissingRouteDataException", missing_info, "DROPP"))
+        warnings.append(("MissingRoutesDataException", missing_info, "DROPP"))
 
     processed_dropp_df = processed_dropp_df.dropna(subset=df_dropna_subset)
 
