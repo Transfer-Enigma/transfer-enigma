@@ -140,7 +140,7 @@ else
 	uv run --frozen --directory Python alembic $(ARGS);
 endif
 
-# --- Termux-only targets (the termux/Makefile set, dispatched from root) ---
+# --- Termux-only targets (the native scripts under termux/scripts/) -------
 
 install:
 ifeq ($(PLATFORM),desktop)
