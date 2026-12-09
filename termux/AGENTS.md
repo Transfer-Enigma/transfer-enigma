@@ -119,7 +119,7 @@ when a request returns a bare `Internal Server Error`.
 - termux-services starts `runsvdir` only from a *login* shell's profile → in non-login shells
   `sv up` fails with `runsv not running`; `lib.sh` exports `SVDIR`/`LOGDIR` and provides
   `ensure_runit()`/`sv_up()`.
-- `render-nginx.sh` **reloads** a running nginx after `nginx -t` — `sv up` on an already-running
+- `generate.sh` **reloads** a running nginx after `nginx -t` — `sv up` on an already-running
   service is a no-op, so a prod ↔ dev switch would keep serving the old server block.
 - Apache's packaged `httpd` service listens on 8080 → keep it `down` (calculator owns that port).
 - `sass-embedded` has no Android binary → `build-front.sh` swaps it for pure `sass` inside

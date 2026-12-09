@@ -79,11 +79,11 @@ step "Running initializer (cache policies + settings)"
     ./.venv/bin/python -m entrypoints.initializer.main
 )
 
-step "Rendering nginx configuration"
+step "Generating nginx configuration"
 if [ "$MODE" = "dev" ]; then
-    "$TERMUX_DIR/scripts/render-nginx.sh" --dev
+    "$TERMUX_DIR/scripts/generate.sh" --dev
 else
-    "$TERMUX_DIR/scripts/render-nginx.sh"
+    "$TERMUX_DIR/scripts/generate.sh"
 fi
 
 if [ "$MODE" = "dev" ]; then

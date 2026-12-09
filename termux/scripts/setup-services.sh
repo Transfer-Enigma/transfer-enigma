@@ -10,7 +10,7 @@
 #   frontend, adminfront                      (dev only)
 # nginx is NOT installed here: the `nginx` package ships its own
 # $PREFIX/var/service/nginx/run, which reads
-# $PREFIX/etc/nginx/nginx.conf written by render-nginx.sh.
+# $PREFIX/etc/nginx/nginx.conf written by generate.sh.
 #
 # Services are installed DISABLED (a `down` marker) so that a fresh install
 # never races ahead of migrate.sh/db-provision.sh. Use `start.sh` for an

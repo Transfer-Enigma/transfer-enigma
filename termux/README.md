@@ -24,7 +24,7 @@
 | `docker compose up` | `termux/scripts/start.sh` (сам выдерживает порядок `depends_on`) |
 | контейнеры с общим DNS (`auth`, `calculator`, `backadmin`, `redis`) | петля `127.0.0.1`, DNS не нужен |
 | `env_file:` в compose | `termux/.env.termux`, который подмешивается к корневому `.env` в каждом скрипте |
-| entrypoint-`envsubst` для `config/nginx/conf/*.template` | `termux/scripts/render-nginx.sh` (плейсхолдеры `@VAR@`, не `${VAR}` — в nginx-конфиге полно собственных `$uri`) |
+| entrypoint-`envsubst` для `config/nginx/conf/*.template` | `termux/scripts/generate.sh` → `tools/stackgen` (плейсхолдеры `@VAR@`, не `${VAR}` — в nginx-конфиге полно собственных `$uri`) |
 | образ mariadb создавал БД/пользователя из `MYSQL_*` | `termux/scripts/db-provision.sh` (идемпотентный `CREATE DATABASE/USER/GRANT`) |
 | `dbmigrator` (отдельный контейнер) | `termux/scripts/migrate.sh`, вызывается из `start.sh` |
 | образ builder собирал фронтенды | `termux/scripts/build-front.sh` |
@@ -132,13 +132,13 @@ mysqld ─► db-provision ─► redis ─► alembic upgrade head ─► initi
 | uvicorn | обычный | с `--reload` |
 | конфиг nginx | `termux/nginx/nginx.conf` | `termux/nginx/nginx-dev.conf` |
 
-Переключение: остановить (`termux-stop`), запустить с другим флагом — `render-nginx.sh`
+Переключение: остановить (`termux-stop`), запустить с другим флагом — `generate.sh`
 перерисует `$PREFIX/etc/nginx/nginx.conf` и проверит его через `nginx -t`.
 
 Проверка конфига без записи:
 
 ```bash
-termux/scripts/render-nginx.sh --dev --check
+termux/scripts/generate.sh --dev --check
 ```
 
 ---
@@ -485,7 +485,7 @@ termux/
 │   ├── install-dev.sh     # группа dev + линтеры (поштучно, с исключениями)
 │   ├── lint.sh            # isort + flake8 из venv (замена lint-backend)
 │   ├── setup-services.sh  # раскладка сервисов в $PREFIX/var/service
-│   ├── render-nginx.sh    # @VAR@-рендер → $PREFIX/etc/nginx/nginx.conf + nginx -t + reload
+│   ├── generate.sh        # рендер nginx через tools/stackgen → $PREFIX/etc/nginx + nginx -t + reload
 │   ├── run-uvicorn.sh     # общий запуск uvicorn (127.0.0.1, --reload в dev)
 │   ├── db-provision.sh    # CREATE DATABASE/USER/GRANT из .env
 │   ├── migrate.sh         # alembic upgrade head
@@ -507,7 +507,7 @@ termux/
 ```
 
 `nginx` **не** в `termux/sv/` — пакет nginx сам приносит `$PREFIX/var/service/nginx/run`,
-который читает `$PREFIX/etc/nginx/nginx.conf`, как раз и перезаписываемый `render-nginx.sh`.
+который читает `$PREFIX/etc/nginx/nginx.conf`, как раз и перезаписываемый `generate.sh`.
 
 Сам каталог `$PREFIX/var/service/<svc>/` — настоящий, а `run`/`log/run` внутри него —
 симлинки в репозиторий. Так `sv enable/disable` пишет маркер `down` туда, а не в рабочее дерево.
@@ -520,7 +520,7 @@ termux/
 make -C termux status                      # состояние сервисов + открытые порты
 sv status calculator                    # один сервис вручную
 tail -f $PREFIX/var/log/sv/calculator/current
-termux/scripts/render-nginx.sh --check   # проверить конфиг nginx
+termux/scripts/generate.sh --check   # проверить конфиг nginx
 make -C termux test                         # pytest без docker
 make -C termux lint                         # isort + flake8 (эквивалент lint-backend)
 make -C termux install-dev                  # добрать группу dev + линтеры
