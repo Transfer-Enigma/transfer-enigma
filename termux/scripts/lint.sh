@@ -49,7 +49,7 @@ done
 cd "$REPO_ROOT"
 # Scope mirrors .pre-commit-config.yaml: repo-wide files filter with
 # alembic excluded (generated, MySQL-specific migrations).
-PY="${PY_PATHS[*]:-Python/apps Python/tests Python/cli}"
+PY="${PY_PATHS[*]:-Python/apps Python/tests Python/cli tools}"
 
 VENV_BIN="$REPO_ROOT/Python/.venv/bin"
 if [ ! -x "$VENV_BIN/flake8" ] || [ ! -x "$VENV_BIN/isort" ]; then

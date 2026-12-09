@@ -9,3 +9,5 @@ venv
 !.env.cli.example
 .python-version
 logs/
+/generated/
+/docker-compose.generated*.yml

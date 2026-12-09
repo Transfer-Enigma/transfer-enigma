@@ -1,0 +1,93 @@
+server {
+    client_max_body_size 20M;
+
+    location /api/user/ {
+        if ($request_uri ~ ^([^.]*)/([?#].*)?$) {
+            return 308 $scheme://$http_host$1$is_args$args;
+        }
+
+        # CORS headers
+        add_header 'Access-Control-Allow-Origin' '*' always;
+        add_header 'Access-Control-Allow-Credentials' 'true' always;
+        add_header 'Access-Control-Allow-Methods' 'GET, POST, OPTIONS' always;
+        add_header 'Access-Control-Allow-Headers' 'Content-Type, Authorization' always;
+
+        if ($request_method = OPTIONS) {
+            add_header 'Access-Control-Allow-Origin' '*' always;
+            add_header 'Access-Control-Allow-Credentials' 'true' always;
+            add_header 'Access-Control-Allow-Methods' 'GET, POST, OPTIONS' always;
+            add_header 'Access-Control-Allow-Headers' 'Content-Type, Authorization' always;
+            add_header 'Access-Control-Max-Age' 1728000;
+            add_header 'Content-Type' 'text/plain charset=UTF-8';
+            add_header 'Content-Length' 0;
+            return 204;
+        }
+
+        index /;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_pass http://auth:8081/;
+    }
+
+    location /api/ {
+        if ($request_uri ~ ^([^.]*)/([?#].*)?$) {
+            return 308 $scheme://$http_host$1$is_args$args;
+        }
+
+        index /;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_pass http://calculator:8080/;
+    }
+
+    location /admin/api/ {
+        if ($request_uri ~ ^([^.]*)/([?#].*)?$) {
+            return 308 $scheme://$http_host$1$is_args$args;
+        }
+
+        # CORS headers
+        add_header 'Access-Control-Allow-Origin' '*' always;
+        add_header 'Access-Control-Allow-Credentials' 'true' always;
+        add_header 'Access-Control-Allow-Methods' 'GET, POST, OPTIONS' always;
+        add_header 'Access-Control-Allow-Headers' 'Content-Type, Authorization' always;
+
+        if ($request_method = OPTIONS) {
+            add_header 'Access-Control-Allow-Origin' '*' always;
+            add_header 'Access-Control-Allow-Credentials' 'true' always;
+            add_header 'Access-Control-Allow-Methods' 'GET, POST, OPTIONS' always;
+            add_header 'Access-Control-Allow-Headers' 'Content-Type, Authorization' always;
+            add_header 'Access-Control-Max-Age' 1728000;
+            add_header 'Content-Type' 'text/plain charset=UTF-8';
+            add_header 'Content-Length' 0;
+            return 204;
+        }
+
+        index /;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_pass http://backadmin:8082/;
+    }
+
+    location /admin {
+        alias /www/admin;
+        try_files $uri $uri/ /index.html =404;
+    }
+
+    location / {
+        if ($http_referer ~* "/api/user/") {
+            return 307 $scheme://$http_host/api/user$request_uri;
+        }
+        if ($http_referer ~* "/admin/api/") {
+            return 307 $scheme://$http_host/admin/api$request_uri;
+        }
+        if ($http_referer ~* "/api/") {
+            return 307 $scheme://$http_host/api$request_uri;
+        }
+
+        root /www/frontend;
+        index index.html;
+    }
+}
