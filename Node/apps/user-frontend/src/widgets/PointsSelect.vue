@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import type { IdIsExternal, IPoint } from "@/interfaces/Point";
+import type { IdType } from "@/interfaces/EntityWithId";
 
 import SelectWithFilter from "@/components/SelectWithFilter.vue";
 
 import { useBlurredFields } from "@/composables/useBlurredFields";
 import { detectLang } from "@/helpers/lang";
+import { loadSynonyms } from "@/services/synonyms";
 import { useLang } from "@/stores/lang";
+import { useSynonyms } from "@/stores/synonyms";
 import { storeToRefs } from "pinia";
 import { computed, watch } from "vue";
 
@@ -32,6 +35,8 @@ defineEmits(["update:clearSignal"]);
 
 const langStore = useLang();
 const { lang } = storeToRefs(langStore);
+const synonymStore = useSynonyms();
+void loadSynonyms();
 const { isFieldBlurred } = useBlurredFields();
 
 const pointOptions = computed<PointOption[]>(() =>
@@ -92,18 +97,47 @@ const selectedLabel = computed(() => {
     )?.label;
 });
 
-// Switch the store language to the one being typed, so both the point list
-// and its filter work in the language of the search input. Selecting an option
-// writes its label back into the input — that is not typing, so it must not
-// switch the language; `immediate` also covers a search value present at mount
-// (pre-filled/restored query).
+// Switch to the typed language. Selecting an option writes its label back
+// but is not typing, so it must not switch; immediate covers a pre-filled value.
 watch(searchTextModel, (text: string) => {
     const value = text ?? "";
     if (value === selectedLabel.value) return;
 
+    if (value && !synonymStore.synonyms.length) void loadSynonyms();
+
     const detected = detectLang(value);
     if (detected && detected !== lang.value) langStore.setLang(detected);
 }, { immediate: true });
+
+const pointById = computed(() => {
+    const map = new Map<IdType, IPoint>();
+    for (const point of props.points ?? []) {
+        const ids = [
+            ...point.ids,
+            ...point.external_ids,
+            ...point.ports.flatMap(port => [...port.ids, ...port.external_ids]),
+        ];
+        for (const id of ids) if (!map.has(id)) map.set(id, point);
+    }
+    return map;
+});
+
+const filterPointOption = (option: { value: IdIsExternal[]; label: string }, search: string) => {
+    if (option.label.toLowerCase().includes(search)) return true;
+    let point: IPoint | undefined;
+    for (const { id } of option.value) {
+        point = pointById.value.get(id);
+        if (point) break;
+    }
+    const translatedName = point?.translates[lang.value]?.name.toLowerCase();
+    if (!translatedName) return false;
+    const name = translatedName.replace(/\s*\([^)]*\)\s*$/, "").trim();
+    return synonymStore.normalizedByLang[lang.value === "ru" ? "RU" : "EN"].some(entry => {
+        const belongs = name === entry.origin || entry.synonyms.includes(name);
+        if (!belongs) return false;
+        return entry.origin.includes(search) || entry.synonyms.some(item => item.includes(search));
+    });
+};
 </script>
 
 <template>
@@ -112,6 +146,7 @@ watch(searchTextModel, (text: string) => {
         v-model:search-text="searchTextModel"
         :key-fn="option => option.value.map(idDescriptor => idDescriptor.id).join(',')"
         :options="pointOptions"
+        :filter-fn="filterPointOption"
         :label="textLabel"
         :placeholder="textLabel"
         :disabled="isDisabledModel"
