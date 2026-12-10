@@ -15,12 +15,7 @@ class SettingModel(Base):
     name: Mapped[str] = mapped_column(Text, nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     value_type: Mapped[SettingType] = mapped_column(
-        Enum(
-            SettingType,
-            create_constraint=True,
-            check_constraint=True,
-            validate_strings=True,
-        ),
+        Enum(SettingType, validate_strings=True),
         nullable=False,
     )
     value: Mapped[str | None] = mapped_column(Text, nullable=True)

@@ -35,6 +35,7 @@ def upgrade() -> None:
     sa.Column('weight_from', sa.Float(), nullable=False),
     sa.Column('weight_to', sa.Float(), nullable=False),
     sa.Column('name', sa.String(length=30), nullable=False),
+    # FIXME: redundant create_constraint - database supports native enums
     sa.Column('type', sa.Enum('DC', 'HC', name='containertype', create_constraint=True), nullable=False),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('size', 'type', 'weight_from', 'weight_to', 'name')
@@ -78,6 +79,7 @@ def upgrade() -> None:
     sa.Column('effective_from', sa.DateTime(), nullable=False),
     sa.Column('effective_to', sa.DateTime(), nullable=False),
     sa.Column('comment', sa.String(length=255), nullable=True),
+    # FIXME: redundant create_constraint - database supports native enums
     sa.Column('type', sa.Enum('SEA', 'RAIL', 'SEA_RAIL', name='routetypeenum', create_constraint=True), nullable=False),
     sa.ForeignKeyConstraint(['company_id'], ['companies.id'], ),
     sa.ForeignKeyConstraint(['end_point_id'], ['points.id'], ),
@@ -92,6 +94,7 @@ def upgrade() -> None:
     sa.Column('value', sa.Float(), nullable=True),
     sa.Column('currency', sa.String(length=10), nullable=False),
     sa.Column('conversation_percents', sa.Float(), nullable=False),
+    # FIXME: redundant create_constraint - database supports native enums
     sa.Column('type', sa.Enum('FIFOR', 'FILO', 'FOBFOR', 'MIXED', name='pricetypeenum', create_constraint=True), nullable=False),
     sa.ForeignKeyConstraint(['container_id'], ['containers.id'], ),
     sa.ForeignKeyConstraint(['route_id'], ['routes.id'], ),

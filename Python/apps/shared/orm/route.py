@@ -92,36 +92,16 @@ class RouteModel(Base):
     is_through: Mapped[bool] = mapped_column(default=True)
 
     type: Mapped[RouteType] = mapped_column(  # noqa: A003
-        Enum(
-            RouteType,
-            create_constraint=True,
-            check_constraint=True,
-            validate_strings=True,
-        )
+        Enum(RouteType, validate_strings=True)
     )
     container_transfer_terms: Mapped[ContainerTransferTerms] = mapped_column(
-        Enum(
-            ContainerTransferTerms,
-            create_constraint=True,
-            check_constraint=True,
-            validate_strings=True,
-        )
+        Enum(ContainerTransferTerms, validate_strings=True)
     )
     container_shipment_terms: Mapped[ContainerShipmentTerms] = mapped_column(
-        Enum(
-            ContainerShipmentTerms,
-            create_constraint=True,
-            check_constraint=True,
-            validate_strings=True,
-        )
+        Enum(ContainerShipmentTerms, validate_strings=True)
     )
     container_owner: Mapped[ContainerOwner] = mapped_column(
-        Enum(
-            ContainerOwner,
-            create_constraint=True,
-            check_constraint=True,
-            validate_strings=True,
-        )
+        Enum(ContainerOwner, validate_strings=True)
     )
 
     start_point: Mapped[PointModel] = relationship(PointModel, foreign_keys=[start_point_id])

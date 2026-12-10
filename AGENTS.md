@@ -347,6 +347,7 @@ lookup — a lowercase code must never raise "валюта не найдена" 
 - Router auto-discovery pattern: place `router = APIRouter(...)` in any module under `api/` — it gets discovered automatically
 - DB sessions: use `async with db.session_context() as session` — auto-commits on exit, auto-rollbacks on exception
 - Alembic migrations: placed in `Python/alembic/versions/`, excluded from pre-commit (`exclude: 'Python/alembic/.*'`)
+- **SQLAlchemy `Enum` declarations carry only `validate_strings=True`** — never `create_constraint`/`check_constraint`: on MySQL/MariaDB the native `ENUM` type already enforces the values (a `CHECK` is a no-op for enums, and `check_constraint` isn't even a recognized `Enum` kwarg). Applied migrations are history and keep their flags; each *enum* flag is marked with `# FIXME: redundant create_constraint - database supports native enums` — except `v1_8`'s `sa.Boolean(create_constraint=True)`, which is **not** redundant (it emits a real `CHECK (b IN (0, 1))` on MySQL) and therefore carries no FIXME; `v2_14` (introduced after this rule) was written without the flag.
 
 ### Python Tests
 - Tests live in `Python/tests/`, run with `make test`
