@@ -3,6 +3,11 @@ import { serializeIds } from "@/services/points";
 
 import type { IDataWithErrors } from "@/interfaces/APIResponses";
 import type { IdIsExternal, IPoint } from "@/interfaces/Point";
+import type { IPointSynonym } from "@/interfaces/PointSynonym";
+
+export async function getSynonyms(): Promise<IPointSynonym[]> {
+    return await fetchAsJSON("/api/v2/points/synonyms") as IPointSynonym[];
+}
 
 export async function getDepartures(date: string): Promise<IDataWithErrors<IPoint[]>> {
     return (await fetchAsJSON(`/api/v2/points/departures?date=${date}`)) as IDataWithErrors<IPoint[]>;
