@@ -123,19 +123,37 @@ const pointById = computed(() => {
 });
 
 const filterPointOption = (option: { value: IdIsExternal[]; label: string }, search: string) => {
-    if (option.label.toLowerCase().includes(search)) return true;
+    // Cut the query at the first bracket
+    const plainSearch = search.toLowerCase().split("(")[0].trim();
+    // A bracket-only query matches nothing
+    // Check before the label fast-path so the label suffix cannot match it
+    if (!plainSearch) return false;
+    if (option.label.toLowerCase().includes(plainSearch)) return true;
+
     let point: IPoint | undefined;
     for (const { id } of option.value) {
         point = pointById.value.get(id);
         if (point) break;
     }
+
+    // Folded points also answer to their folded-from names in the typed language.
+    const langCode = lang.value === "ru" ? "RU" : "EN";
+    const folded = [
+        point?.origin?.[langCode],
+        ...(point?.synonyms?.[langCode] ?? []),
+    ];
+    if (folded.some(name => name?.toLowerCase().includes(plainSearch))) return true;
+
     const translatedName = point?.translates[lang.value]?.name.toLowerCase();
     if (!translatedName) return false;
+
     const name = translatedName.replace(/\s*\([^)]*\)\s*$/, "").trim();
-    return synonymStore.normalizedByLang[lang.value === "ru" ? "RU" : "EN"].some(entry => {
+    return synonymStore.normalizedByLang[langCode].some(entry => {
         const belongs = name === entry.origin || entry.synonyms.includes(name);
         if (!belongs) return false;
-        return entry.origin.includes(search) || entry.synonyms.some(item => item.includes(search));
+
+        return entry.origin.includes(plainSearch)
+            || entry.synonyms.some(item => item.includes(plainSearch));
     });
 };
 </script>
