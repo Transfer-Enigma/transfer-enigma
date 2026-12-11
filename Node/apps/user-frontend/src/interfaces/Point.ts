@@ -12,6 +12,10 @@ export interface IPoint extends IPointIds {
     translates: Record<string, ITranslatePoint>;
     ports: IPort[];
     companies: ICompany[];
+    /** Canonical origin of the SEARCH_MERGE rules that folded this point, by rule language. */
+    origin: Record<string, string>;
+    /** Plain names this point was folded from, by rule language (no port suffix). */
+    synonyms: Record<string, string[]>;
 }
 
 export interface IPort extends IPointIds {

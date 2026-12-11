@@ -131,12 +131,36 @@ const pointById = computed(() => {
 });
 
 const filterPointOption = (option: { value: IdIsExternal[]; label: string }, search: string) => {
-    if (option.label.toLowerCase().includes(search)) return true;
+    // Origins and synonyms are plain names, while the query may still carry a
+    // bracketed terminal/port suffix ("ningbo (east port)"): cut the query at
+    // the first bracket so the suffix cannot hide a folded point from its own
+    // names. This first-bracket cut is a typing heuristic only (the suffix
+    // may be unfinished); complete names are normalized by the trailing-only
+    // cut below, mirroring the backend's split_trailing_port. SelectWithFilter
+    // already lowercases the search text; normalize here too so this filter
+    // does not depend on that contract.
+    const plainSearch = search.toLowerCase().split("(")[0].trim();
+    // A query that is nothing but a bracketed suffix cannot name a plain
+    // point — and must not match the bracketed suffix inside the label
+    // either, so this check comes before the label fast-path.
+    if (!plainSearch) return false;
+    if (option.label.toLowerCase().includes(plainSearch)) return true;
     let point: IPoint | undefined;
     for (const { id } of option.value) {
         point = pointById.value.get(id);
         if (point) break;
     }
+    // A SEARCH_MERGE point also answers to every name it was folded from,
+    // in the language of the search input (the store language follows it);
+    // those live on the point itself, not in the SEARCH synonyms store.
+    // One lang-code conversion for both payload conventions: fold maps and
+    // normalized synonyms are keyed by the API enum values ("RU"/"EN").
+    const langCode = lang.value === "ru" ? "RU" : "EN";
+    const folded = [
+        point?.origin?.[langCode],
+        ...(point?.synonyms?.[langCode] ?? []),
+    ];
+    if (folded.some(name => name?.toLowerCase().includes(plainSearch))) return true;
     const translatedName = point?.translates[lang.value]?.name.toLowerCase();
     if (!translatedName) return false;
     // The displayed name may carry a trailing bracketed terminal
@@ -149,13 +173,14 @@ const filterPointOption = (option: { value: IdIsExternal[]; label: string }, sea
     // of an entry the point belongs to. The label fast-path above already covers the
     // plain "country, name [companies]" match.
     // Normalized entries are already lowercased in the store, and both
-    // `name` and `search` are lowercase here — plain comparisons only.
+    // `name` and `plainSearch` are lowercase here — plain comparisons only.
     // (JS toLowerCase differs from the backend's casefold only on exotic
     // characters like ß/İ, which RU/EN point names do not contain.)
-    return synonymStore.normalizedByLang[lang.value === "ru" ? "RU" : "EN"].some(entry => {
+    return synonymStore.normalizedByLang[langCode].some(entry => {
         const belongs = name === entry.origin || entry.synonyms.includes(name);
         if (!belongs) return false;
-        return entry.origin.includes(search) || entry.synonyms.some(item => item.includes(search));
+        return entry.origin.includes(plainSearch)
+            || entry.synonyms.some(item => item.includes(plainSearch));
     });
 };
 </script>

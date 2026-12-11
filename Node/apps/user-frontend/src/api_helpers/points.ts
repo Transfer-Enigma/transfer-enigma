@@ -10,7 +10,7 @@ export async function getSynonyms(): Promise<IPointSynonym[]> {
 }
 
 export async function getDepartures(date: string): Promise<IDataWithErrors<IPoint[]>> {
-    return (await fetchAsJSON(`/api/v2/points/departures?date=${date}`)) as IDataWithErrors<IPoint[]>;
+    return (await fetchAsJSON(`/api/v3/points/departures?date=${date}`)) as IDataWithErrors<IPoint[]>;
 }
 
 export async function getDestinations(
@@ -18,14 +18,14 @@ export async function getDestinations(
     departureIds: IdIsExternal[],
 ): Promise<IDataWithErrors<IPoint[]>> {
     return (await fetchAsJSON(
-        `/api/v2/points/destinations?date=${date}&departure_point_ids=${serializeIds(departureIds)}`
+        `/api/v3/points/destinations?date=${date}&departure_point_ids=${serializeIds(departureIds)}`
     )) as IDataWithErrors<IPoint[]>;
 }
 
 export async function getTruckDepartures(date: string): Promise<IDataWithErrors<IPoint[]>> {
-    return (await fetchAsJSON(`/api/v2/points/truck-departures?date=${date}`)) as IDataWithErrors<IPoint[]>;
+    return (await fetchAsJSON(`/api/v3/points/truck-departures?date=${date}`)) as IDataWithErrors<IPoint[]>;
 }
 
 export async function getTruckDestinations(date: string): Promise<IDataWithErrors<IPoint[]>> {
-    return (await fetchAsJSON(`/api/v2/points/truck-destinations?date=${date}`)) as IDataWithErrors<IPoint[]>;
+    return (await fetchAsJSON(`/api/v3/points/truck-destinations?date=${date}`)) as IDataWithErrors<IPoint[]>;
 }
