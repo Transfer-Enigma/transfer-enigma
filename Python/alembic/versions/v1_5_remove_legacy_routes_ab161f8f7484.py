@@ -24,6 +24,7 @@ def upgrade() -> None:
     op.execute('DELETE FROM `routes` WHERE type="SEA_RAIL"')
     op.execute('DELETE FROM `prices` WHERE type="MIXED"')
 
+    # FIXME: redundant create_constraint - database supports native enums
     op.add_column('prices', sa.Column('container_transfer_terms', sa.Enum('FIFOR', 'FILO', 'FOBFOR', name='containertransferterms', create_constraint=True), nullable=False))
     op.execute('UPDATE `prices` SET `container_transfer_terms`=`type`')
 

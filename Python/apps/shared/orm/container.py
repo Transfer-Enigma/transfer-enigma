@@ -22,10 +22,5 @@ class ContainerModel(Base):
     weight_to: Mapped[float] = mapped_column()
     name: Mapped[str] = mapped_column(String(30))
     type: Mapped[ContainerType] = mapped_column(  # noqa: A003
-        Enum(
-            ContainerType,
-            create_constraint=True,
-            check_constraint=True,
-            validate_strings=True,
-        )
+        Enum(ContainerType, validate_strings=True)
     )

@@ -26,6 +26,7 @@ def upgrade() -> None:
         sa.Column('name', sa.Text(), nullable=False),
         sa.Column('description', sa.Text(), nullable=True),
         sa.Column('value_type',
+                  # FIXME: redundant create_constraint - database supports native enums
                   sa.Enum('BOOL', 'INT', 'FLOAT', 'STRING', 'JSON', name='settingtype', create_constraint=True),
                   nullable=False),
         sa.Column('value', sa.Text(), nullable=True),

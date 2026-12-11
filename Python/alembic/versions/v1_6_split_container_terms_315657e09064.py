@@ -20,6 +20,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 def upgrade() -> None:
     """Upgrade schema."""
+    # FIXME: redundant create_constraint - database supports native enums
     op.add_column('prices', sa.Column('container_shipment_terms', sa.Enum('FOR', name='containershipmentterms', create_constraint=True), nullable=False, default='FOR'))
     op.execute('UPDATE prices SET container_transfer_terms="FILO" WHERE container_transfer_terms="FOBFOR"')
 
