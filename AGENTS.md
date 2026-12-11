@@ -388,6 +388,7 @@ shared ───┬── entrypoints/auth
 - **User Frontend**: Vue 3 Composition API (`<script setup lang="ts">`), Pinia stores, Vue Router
 - **Admin Frontend**: React 19 functional components, React Router, Axios for API
 - Both use TypeScript, Bootstrap 5
+- **Typing `computed` option lists in widgets**: when a widget builds option objects (`{ value, label }`) from props and feeds them to `SelectWithFilter`, declare a local interface (e.g. `interface PointOption { value: IdIsExternal[]; label: string }`) and use `computed<PointOption[]>` + an explicit type-predicate filter (`.filter((i): i is PointOption => !!i)`). Never type the `find`/`map` callback parameter as `Ref<...>` — option items are plain objects, and a wrong `Ref` annotation fails `npm run type-check` (TS2769/TS2345).
 - **`defineModel` typing (Vue ≥ 3.5.44)**: `default` was removed from `PropOptions` in the model options type
   (`DefineModelRuntimeOptions = Omit<PropOptions, 'default'> & DefineModelOptions`), so `default: undefined`
   no longer compiles for object-typed models (e.g. `defineModel<IdIsExternal[]>({ required: false, default: undefined })`
