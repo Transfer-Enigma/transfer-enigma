@@ -17,7 +17,7 @@ settings = get_settings()
 
 
 class Base(DeclarativeBase):
-    __table_args__: dict[str, Any] | tuple[Any] = {
+    __table_args__: dict[str, Any] | tuple[Any, ...] = {
         "mysql_default_charset": settings.DB_CHARSET,
         "mysql_collate": settings.DB_COLLATE,
     }
