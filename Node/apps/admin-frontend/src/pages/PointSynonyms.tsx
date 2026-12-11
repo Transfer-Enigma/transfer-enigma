@@ -5,7 +5,15 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 
 const blank: IPointSynonymPayload = { lang: "RU", origin: "", synonyms: [], apply_mode: "SEARCH" };
 
-const modeLabel = (mode: PointSynonymApplyMode) => (mode === "LOAD" ? "При загрузке" : "При поиске");
+// Exhaustive by type: adding a backend apply mode fails type-check here
+// until it gets a label, instead of silently rendering as "При поиске".
+const MODE_LABELS: Record<PointSynonymApplyMode, string> = {
+    LOAD: "При загрузке",
+    SEARCH: "При поиске",
+    SEARCH_MERGE: "При поиске (объединение)",
+};
+
+const modeLabel = (mode: PointSynonymApplyMode) => MODE_LABELS[mode];
 
 const FIELD_LABELS: Record<string, string> = {
     lang: "Язык",
@@ -179,7 +187,7 @@ export default function PointSynonyms() {
             <label>Язык<select disabled={ saving || deletingId !== null } value={ form.lang } onChange={ e => setForm({ ...form, lang: e.target.value as "RU" | "EN" }) }><option>RU</option><option>EN</option></select></label>
             <label>Оригинал (без скобок)<input required disabled={ saving || deletingId !== null } value={ form.origin } onChange={ e => setForm({ ...form, origin: e.target.value }) } /></label>
             <label>Синонимы (по одному на строку, без скобок)<textarea disabled={ saving || deletingId !== null } value={ form.synonyms.join("\n") } onChange={ e => setForm({ ...form, synonyms: e.target.value.split("\n") }) } /></label>
-            <label>Применение<select disabled={ saving || deletingId !== null } value={ form.apply_mode } onChange={ e => setForm({ ...form, apply_mode: e.target.value as "LOAD" | "SEARCH" }) }><option value="LOAD">При загрузке</option><option value="SEARCH">При поиске</option></select></label>
+            <label>Применение<select disabled={ saving || deletingId !== null } value={ form.apply_mode } onChange={ e => setForm({ ...form, apply_mode: e.target.value as PointSynonymApplyMode }) }>{Object.entries(MODE_LABELS).map(([ value, label ]) => <option key={ value } value={ value }>{label}</option>)}</select></label>
             <button type="submit" disabled={ saving || deletingId !== null }>{saving ? "Сохранение…" : editing === null ? "Добавить" : "Сохранить"}</button>
             {editing !== null && <button type="button" disabled={ saving || deletingId !== null } onClick={ resetForm }>Отмена</button>}
         </form>

@@ -1,5 +1,5 @@
 export type PointSynonymLang = "RU" | "EN";
-export type PointSynonymApplyMode = "LOAD" | "SEARCH";
+export type PointSynonymApplyMode = "LOAD" | "SEARCH" | "SEARCH_MERGE";
 export interface IPointSynonym {
     id: number;
     lang: PointSynonymLang;
