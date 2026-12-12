@@ -35,6 +35,7 @@ async def get_auth_context(
         guest = await get_demo_guest_by_uid(session, demo_uid)
 
     if not guest:
+        request_auth(authorization, settings)
         return AuthContext()
 
     return AuthContext(
