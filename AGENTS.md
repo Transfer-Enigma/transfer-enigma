@@ -451,7 +451,7 @@ shared ───┬── entrypoints/auth
 - Admin creates demo guests with UID + profit overrides (stored in `demo_guests` table)
 - Demo link format: `/demo/<UID>`
 - All demo auth is in `entrypoints/user` (old `backend_user`) — `entrypoints/auth` is NOT involved
-- Backend: `get_auth_context` dependency checks `X-Demo-User-UID` header → looks up `demo_guests` table → returns `AuthContext` (is_demo, profit overrides). If no header, falls through to JWT via `request_auth`.
+- Backend: `get_auth_context` dependency checks `X-Demo-User-UID` header → looks up `demo_guests` table → returns `AuthContext` (is_demo, profit overrides). If no header — or the header UID matches no guest row — falls through to JWT via `request_auth` (an unknown demo UID never yields an anonymous context; with user auth checks disabled that fall-through is a no-op and the empty context is returned as before).
 - V2 endpoints use `Depends(get_auth_context)` (supports both JWT and header auth)
 - Demo endpoints: `POST /api/v2/demo/validate` (validates UID), `GET /api/v2/demo/feature-flags` (returns blurred_fields list)
 - Frontend: `helpers/requests.ts` → `demoHeaders()` reads `useDemoAuth()` Pinia store → injects `X-Demo-User-UID` into every `fetchAsJSON()` call
