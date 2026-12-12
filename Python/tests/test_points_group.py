@@ -1,4 +1,8 @@
-from services.points.group import _extend_grouped_point_with_port, group_companies
+from services.points.group import (
+    _extend_grouped_point_with_port,
+    _extract_port_from_name,
+    group_companies,
+)
 from shared.models.group_points import (
     Company,
     GroupedPoint,
@@ -6,6 +10,18 @@ from shared.models.group_points import (
     RawPoint,
     Translation,
 )
+
+
+def test_extract_port_from_name_pins_the_trailing_definition():
+    assert _extract_port_from_name("Name (Port)") == ("Name", "Port")
+    assert _extract_port_from_name("Foo (Bar) Baz (Port)") == ("Foo (Bar) Baz", "Port")
+    assert _extract_port_from_name("Name") == ("Name", None)
+    # An empty pair of brackets is now an (empty) trailing suffix, so the
+    # grouping key is the plain name; callers treat "" as no port.
+    assert _extract_port_from_name("Name ()") == ("Name", "")
+    # Surrounding whitespace is normalized away in both branches.
+    assert _extract_port_from_name("Name ") == ("Name", None)
+    assert _extract_port_from_name("  Name (Port) ") == ("Name", "Port")
 
 
 def test_extend_grouped_point_unions_ids_and_deduplicates_companies():

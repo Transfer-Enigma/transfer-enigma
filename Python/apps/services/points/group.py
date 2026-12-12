@@ -1,7 +1,7 @@
-import re
 from collections.abc import Mapping
 from typing import Any
 
+from services.point_synonyms.apply import split_trailing_port
 from shared.models.group_points import (
     Company,
     GroupedPoint,
@@ -17,14 +17,17 @@ from shared.models.group_points import (
 
 
 def _extract_port_from_name(name: str) -> tuple[str, str | None]:
-    """Extracts port name from parentheses at the end of the string."""
-    match = re.search(r"\s*\(([^)]+)\)\s*$", name)
-    if not match:
-        return name, None
+    """Extracts port name from parentheses at the end of the string.
 
-    port = match.group(1).strip()
-    point = re.sub(r"\s*\([^)]+\)\s*$", "", name).strip()
-    return point, port
+    Delegates to ``split_trailing_port`` so grouping, LOAD import and the
+    SEARCH_MERGE fold share one definition of the port suffix.
+    """
+    plain, _gap, suffix = split_trailing_port(name)
+    if not suffix:
+        # Plain is the stripped name (split_trailing_port drops surrounding
+        # whitespace), matching how the SEARCH endpoint exposes legacy rows.
+        return plain, None
+    return plain, suffix.rstrip()[1:-1].strip()
 
 
 def _extract_ports_from_all_translates(point: GroupedPoint) -> tuple[translations_map_type, port_translations_map_type]:
