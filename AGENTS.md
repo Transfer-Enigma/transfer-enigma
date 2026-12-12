@@ -638,7 +638,7 @@ All output is JSON by default (for AI/script parsing).
 | `make test` | `docker compose -f docker-compose.test.yml run --rm test-runner` — pytest in Docker (profile `test`) |
 | `make lint` | Backend + frontend lint |
 | `make lint-backend` | pre-commit (black, isort, flake8, mypy) via uv |
-| `make lint-frontend` | ESLint + build (user-frontend), ESLint (admin-frontend) |
+| `make lint-frontend` | ESLint + build (user-frontend), `tsc --noEmit` + ESLint (admin-frontend) |
 | `make alembic [args]` | `uv run --frozen alembic <args>` |
 
 ---
