@@ -59,3 +59,9 @@ class GroupedPointWithPort:
     companies: list[Company] = field(default_factory=list)
     translates: translations_map_type = field(default_factory=dict)
     ports: list[GroupedPort] = field(default_factory=list)
+    # SEARCH_MERGE fold result, per rule language: the canonical origin the
+    # point was renamed to and the plain names it also answers to (no
+    # bracketed port suffix). A language no rule touches has no key, and a
+    # point no rule touches gets two empty maps.
+    origin: dict[str, str] = field(default_factory=dict)
+    synonyms: dict[str, list[str]] = field(default_factory=dict)

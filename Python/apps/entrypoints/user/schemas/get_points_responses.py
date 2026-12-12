@@ -53,6 +53,17 @@ class PointsDataResponse(BaseModel):
     data: list[GroupedPointWithPortResponse]
 
 
+class MergedPointResponse(GroupedPointWithPortResponse):
+    """A v3 point: the standard fields plus the SEARCH_MERGE fold maps."""
+
+    origin: dict[str, str]
+    synonyms: dict[str, list[str]]
+
+
+class MergedPointsDataResponse(PointsDataResponse):
+    data: list[MergedPointResponse]
+
+
 class PointSynonymResponse(BaseModel):
     lang: PointSynonymLang
     origin: str

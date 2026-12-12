@@ -36,6 +36,31 @@ async def load_search_synonyms(session: AsyncSession) -> list[PointSynonymModel]
     return list(result.scalars())
 
 
+async def load_merge_synonyms(session: AsyncSession) -> list[tuple[str, str, list[str]]]:
+    """Return ``(lang, origin, synonyms)`` triples for SEARCH_MERGE rules.
+
+    No ordering is imposed here: ``merge_synonym_points`` re-sorts the rules
+    by ``(lang, origin)`` in Python, so the fold resolves the same way
+    regardless of the database row order (enum columns order differently per
+    database). Empty synonyms and synonyms equal to the origin are dropped
+    (they can never add a new name).
+    """
+    result = await session.execute(
+        select(PointSynonymModel).where(
+            PointSynonymModel.apply_mode == PointSynonymApplyMode.SEARCH_MERGE
+        )
+    )
+    rules = []
+    for row in result.scalars():
+        synonyms = [
+            synonym
+            for synonym in json.loads(row.synonyms)
+            if synonym and synonym.casefold() != row.origin.casefold()
+        ]
+        rules.append((row.lang.value, row.origin, synonyms))
+    return rules
+
+
 async def load_synonym_rules(session: AsyncSession) -> list[tuple[str, str, str]]:
     """Return ``(lang, synonym, origin)`` triples for LOAD-mode rules.
 
