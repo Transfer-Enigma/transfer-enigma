@@ -67,6 +67,17 @@ class PointResponse(BaseModel):
         )
 
 
+def _require_plain_name(name: str, field: str) -> None:
+    """Synonym names are plain: brackets at any position are rejected.
+
+    The import (LOAD) and the v3 merge parse a trailing ``(port)`` suffix out
+    of point names, so a rule name containing brackets would be split and
+    matched against the wrong part.
+    """
+    if "(" in name or ")" in name:
+        raise ValueError(f"{field} must not contain brackets: {name!r}")
+
+
 class PointSynonymFields(BaseModel):
     lang: PointSynonymLang
     origin: str = Field(min_length=1, max_length=100)
@@ -93,6 +104,7 @@ class PointSynonymFields(BaseModel):
         normalized = value.strip()
         if not normalized:
             raise ValueError("origin must not be empty")
+        _require_plain_name(normalized, "origin")
         return normalized
 
     @field_validator("synonyms", mode="before")
@@ -101,6 +113,8 @@ class PointSynonymFields(BaseModel):
         if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
             raise ValueError("synonyms must be a JSON array of strings")
         result = list(dict.fromkeys(item.strip() for item in value if item.strip()))
+        for synonym in result:
+            _require_plain_name(synonym, "synonyms")
         return result
 
     @model_validator(mode="after")
@@ -149,6 +163,7 @@ class PointSynonymPatch(BaseModel):
         normalized = value.strip()
         if not normalized:
             raise ValueError("origin must not be empty")
+        _require_plain_name(normalized, "origin")
         return normalized
 
     @field_validator("synonyms", mode="before")

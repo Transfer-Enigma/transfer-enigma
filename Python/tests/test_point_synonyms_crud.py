@@ -110,6 +110,25 @@ def test_patch_rejects_an_explicit_null_origin():
         PointSynonymPatch(origin=None)
 
 
+def test_create_rejects_brackets_in_origin_and_synonyms():
+    # Brackets at any position are reserved for the port suffix parsing.
+    with pytest.raises(ValidationError):
+        PointSynonymCreate(lang="EN", origin="Vladivostok (port)", synonyms=[], apply_mode="SEARCH")
+    with pytest.raises(ValidationError):
+        PointSynonymCreate(lang="EN", origin="Vladi(stok)", synonyms=[], apply_mode="SEARCH")
+    with pytest.raises(ValidationError):
+        PointSynonymCreate(
+            lang="EN", origin="Vladivostok", synonyms=["South (terminal)"], apply_mode="SEARCH"
+        )
+
+
+def test_patch_rejects_brackets_in_origin_and_synonyms():
+    with pytest.raises(ValidationError):
+        PointSynonymPatch(origin="Vladi(stok)")
+    with pytest.raises(ValidationError):
+        PointSynonymPatch(synonyms=["South (Vladivostok)"])
+
+
 @pytest.mark.asyncio
 async def test_create_race_on_the_unique_index_is_409(sqlite_db: Database):
     # The committed row stands in for a concurrent transaction that won the
