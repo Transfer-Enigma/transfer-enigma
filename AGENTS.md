@@ -301,6 +301,7 @@ Module prefixes:
 - Before each Python commit: `make lint-backend` — this catches lint/type errors early, avoiding fix commits on top
 - Before each Node commit: `make lint-frontend`
 - Fix any lint/type errors before committing
+- CI's `Check Python part` runs the full pre-commit suite, including hooks the Termux lint cannot run: `pyupgrade --py314-plus` (strips quotes from annotations — safe on py3.14 because PEP 649 defers annotation evaluation) and `mypy`. Before pushing from Termux, run `uvx pyupgrade --py314-plus <changed .py files>` locally (mypy has no Termux wheels — its verdict comes from CI)
 
 ### CI Workflows
 - `project-lint.yml` — pre-commit + ESLint, runs on every PR
