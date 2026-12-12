@@ -13,6 +13,7 @@ class PointSynonymLang(enum.StrEnum):
 class PointSynonymApplyMode(enum.StrEnum):
     LOAD = "LOAD"
     SEARCH = "SEARCH"
+    SEARCH_MERGE = "SEARCH_MERGE"
 
 
 class PointSynonymModel(Base):

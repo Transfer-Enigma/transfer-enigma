@@ -26,7 +26,7 @@ def upgrade() -> None:
         sa.Column('synonyms', sa.Text(), nullable=False),
         sa.Column(
             'apply_mode',
-            sa.Enum('LOAD', 'SEARCH', name='pointsynonymapplymode'),
+            sa.Enum('LOAD', 'SEARCH', 'SEARCH_MERGE', name='pointsynonymapplymode'),
             nullable=False,
         ),
         sa.PrimaryKeyConstraint('id'),
