@@ -2,6 +2,7 @@ from services.points.group import (
     _extend_grouped_point_with_port,
     _extract_port_from_name,
     group_companies,
+    group_transfers,
 )
 from shared.models.group_points import (
     Company,
@@ -10,6 +11,26 @@ from shared.models.group_points import (
     RawPoint,
     Translation,
 )
+
+
+def test_group_transfers_strips_the_excluded_branch_key():
+    internal = GroupedPoint(
+        ids={1},
+        companies=[Company(id=7, name="Co")],
+        translates={"ru": Translation(name="Ningbo", country="Китай")},
+    )
+    fesco = GroupedPoint(
+        external_ids={"9001"},
+        companies=[Company(id="FESCO", name="FESCO")],
+        translates={"ru": Translation(name=" Ningbo ", country="Китай")},
+    )
+
+    result = group_transfers([internal, fesco], excluded_company_ids={"FESCO"})
+
+    # The padded excluded name lands in the plain branch's entry, not a second one.
+    assert len(result) == 1
+    assert result[0].ids == {1}
+    assert result[0].external_ids == {"9001"}
 
 
 def test_extract_port_from_name_pins_the_trailing_definition():
