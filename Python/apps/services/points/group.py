@@ -69,13 +69,22 @@ def _convert_point_to_port(point: GroupedPoint) -> tuple[GroupedPort, translatio
     return result, point_translates
 
 
-def _extend_grouped_point_with_port(base_point: GroupedPointWithPort, point: GroupedPoint):
+def _extend_grouped_point_with_port(base_point: GroupedPointWithPort, point: GroupedPoint) -> None:
+    """Merge another same-name group into an already grouped point.
+
+    Ids are sets, so they union without duplicates; companies are a list and
+    must be added by ``company.id`` — the same company can serve both groups.
+    """
     for internal_id in point.ids:
         base_point.ids.add(internal_id)
     for external_id in point.external_ids:
         base_point.external_ids.add(external_id)
 
-    base_point.companies.extend(point.companies)
+    known_companies = {company.id for company in base_point.companies}
+    for company in point.companies:
+        if company.id not in known_companies:
+            known_companies.add(company.id)
+            base_point.companies.append(company)
 
 
 def group_companies(
@@ -91,7 +100,12 @@ def group_companies(
         key = point.translates[base_lang].name
 
         if key in result:
-            result[key].companies.append(point.company)
+            # The same company can serve several points of one group (e.g.
+            # two FESCO ids sharing an RU name); list it once. The dedup in
+            # _extend_grouped_point_with_port/_absorb only covers companies
+            # arriving from other groups, not duplicates born here.
+            if point.company.id not in {company.id for company in result[key].companies}:
+                result[key].companies.append(point.company)
             if point.company.id in external_companies:
                 result[key].external_ids.add(str(point.id))
             else:
