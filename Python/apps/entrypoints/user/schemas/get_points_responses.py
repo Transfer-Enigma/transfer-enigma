@@ -54,6 +54,15 @@ class PointsDataResponse(BaseModel):
     data: list[GroupedPointWithPortResponse]
 
 
+class MergedPointResponse(GroupedPointWithPortResponse):
+    origin: dict[str, str]
+    synonyms: dict[str, list[str]]
+
+
+class MergedPointsDataResponse(PointsDataResponse):
+    data: list[MergedPointResponse]
+
+
 class PointSynonymResponse(BaseModel):
     lang: Lang
     origin: str

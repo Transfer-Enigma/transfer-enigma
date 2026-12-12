@@ -31,6 +31,23 @@ async def load_search_synonyms(session: AsyncSession) -> list[PointSynonymModel]
     return list(result.scalars())
 
 
+async def load_merge_synonyms(session: AsyncSession) -> list[tuple[Lang, str, list[str]]]:
+    result = await session.execute(
+        select(PointSynonymModel).where(
+            PointSynonymModel.apply_mode == PointSynonymApplyMode.SEARCH_MERGE
+        )
+    )
+    rules = []
+    for row in result.scalars():
+        synonyms = [
+            synonym
+            for synonym in json.loads(row.synonyms)
+            if synonym and synonym.casefold() != row.origin.casefold()
+        ]
+        rules.append((row.lang, row.origin, synonyms))
+    return rules
+
+
 async def load_synonym_rules(session: AsyncSession) -> list[tuple[Lang, str, str]]:
     """LOAD rules as (lang, synonym, origin) triples.
 
