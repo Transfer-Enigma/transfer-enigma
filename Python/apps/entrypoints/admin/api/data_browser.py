@@ -18,6 +18,10 @@ from entrypoints.admin.schemas.data_browser import (
     PointCreate,
     PointPatch,
     PointResponse,
+    PointSynonymCreate,
+    PointSynonymPatch,
+    PointSynonymResponse,
+    PointSynonymUpdate,
     RouteSegmentCreate,
     RouteSegmentListResponse,
     RouteSegmentPatch,
@@ -33,6 +37,7 @@ from entrypoints.admin.schemas.data_browser import (
 from services.crud.companies import crud_companies
 from services.crud.containers import crud_containers
 from services.crud.drop_off import crud_drop_off
+from services.crud.point_synonyms import crud_point_synonyms
 from services.crud.points import crud_points
 from services.crud.route_segments import crud_route_segments
 from services.crud.services import crud_services
@@ -172,6 +177,76 @@ async def delete_point(
 ):
     async with db.session_context() as session:
         await crud_points.delete(session, point_id)
+
+
+@router.get("/point-synonyms", response_model=list[PointSynonymResponse])
+async def list_point_synonyms(
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        return await crud_point_synonyms.list(session)
+
+
+@router.get("/point-synonyms/{synonym_id}", response_model=PointSynonymResponse)
+async def get_point_synonym(
+    synonym_id: int,
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        return await crud_point_synonyms.get(session, synonym_id)
+
+
+@router.post("/point-synonyms", response_model=PointSynonymResponse, status_code=201)
+async def create_point_synonym(
+    payload: PointSynonymCreate,
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        await crud_point_synonyms.ensure_unique(session, payload.lang, payload.origin)
+        return await crud_point_synonyms.create(session, payload)
+
+
+@router.put("/point-synonyms/{synonym_id}", response_model=PointSynonymResponse)
+async def update_point_synonym(
+    synonym_id: int,
+    payload: PointSynonymUpdate,
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        # 404 before 409: a missing row is reported as missing even when the
+        # payload pair duplicates another row (the PATCH path already does so
+        # via ensure_patch_unique).
+        await crud_point_synonyms.get(session, synonym_id)
+        await crud_point_synonyms.ensure_unique(
+            session, payload.lang, payload.origin, exclude_id=synonym_id
+        )
+        return await crud_point_synonyms.update(session, synonym_id, payload)
+
+
+@router.patch("/point-synonyms/{synonym_id}", response_model=PointSynonymResponse)
+async def patch_point_synonym(
+    synonym_id: int,
+    payload: PointSynonymPatch,
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        await crud_point_synonyms.ensure_patch_unique(session, synonym_id, payload)
+        return await crud_point_synonyms.patch(session, synonym_id, payload)
+
+
+@router.delete("/point-synonyms/{synonym_id}", status_code=204)
+async def delete_point_synonym(
+    synonym_id: int,
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        await crud_point_synonyms.delete(session, synonym_id)
 
 
 # ─── Containers ────────────────────────────────────────────────────────────────

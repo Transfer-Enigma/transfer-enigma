@@ -1,7 +1,7 @@
-import re
 from collections.abc import Mapping
 from typing import Any
 
+from services.point_synonyms.apply import split_trailing_port
 from shared.models.group_points import (
     Company,
     GroupedPoint,
@@ -17,14 +17,17 @@ from shared.models.group_points import (
 
 
 def _extract_port_from_name(name: str) -> tuple[str, str | None]:
-    """Extracts port name from parentheses at the end of the string."""
-    match = re.search(r"\s*\(([^)]+)\)\s*$", name)
-    if not match:
-        return name, None
+    """Extracts port name from parentheses at the end of the string.
 
-    port = match.group(1).strip()
-    point = re.sub(r"\s*\([^)]+\)\s*$", "", name).strip()
-    return point, port
+    Delegates to ``split_trailing_port`` so grouping, LOAD import and the
+    SEARCH_MERGE fold share one definition of the port suffix.
+    """
+    plain, _gap, suffix = split_trailing_port(name)
+    if not suffix:
+        # Plain is the stripped name (split_trailing_port drops surrounding
+        # whitespace), matching how the SEARCH endpoint exposes legacy rows.
+        return plain, None
+    return plain, suffix.rstrip()[1:-1].strip()
 
 
 def _extract_ports_from_all_translates(point: GroupedPoint) -> tuple[translations_map_type, port_translations_map_type]:
@@ -69,13 +72,22 @@ def _convert_point_to_port(point: GroupedPoint) -> tuple[GroupedPort, translatio
     return result, point_translates
 
 
-def _extend_grouped_point_with_port(base_point: GroupedPointWithPort, point: GroupedPoint):
+def _extend_grouped_point_with_port(base_point: GroupedPointWithPort, point: GroupedPoint) -> None:
+    """Merge another same-name group into an already grouped point.
+
+    Ids are sets, so they union without duplicates; companies are a list and
+    must be added by ``company.id`` — the same company can serve both groups.
+    """
     for internal_id in point.ids:
         base_point.ids.add(internal_id)
     for external_id in point.external_ids:
         base_point.external_ids.add(external_id)
 
-    base_point.companies.extend(point.companies)
+    known_companies = {company.id for company in base_point.companies}
+    for company in point.companies:
+        if company.id not in known_companies:
+            known_companies.add(company.id)
+            base_point.companies.append(company)
 
 
 def group_companies(
@@ -91,7 +103,12 @@ def group_companies(
         key = point.translates[base_lang].name
 
         if key in result:
-            result[key].companies.append(point.company)
+            # The same company can serve several points of one group (e.g.
+            # two FESCO ids sharing an RU name); list it once. The dedup in
+            # _extend_grouped_point_with_port/_absorb only covers companies
+            # arriving from other groups, not duplicates born here.
+            if point.company.id not in {company.id for company in result[key].companies}:
+                result[key].companies.append(point.company)
             if point.company.id in external_companies:
                 result[key].external_ids.add(str(point.id))
             else:
@@ -132,10 +149,14 @@ def group_transfers(
                 break
 
         if excluded:
-            if point.translates[base_lang].name in result:
-                _extend_grouped_point_with_port(result[point.translates[base_lang].name], point)
+            # Strip surrounding whitespace like the plain branch's plain name
+            # (a port suffix still distinguishes excluded entries, as before),
+            # so padded variants of one name land in a single entry.
+            key = point.translates[base_lang].name.strip()
+            if key in result:
+                _extend_grouped_point_with_port(result[key], point)
             else:
-                result[point.translates[base_lang].name] = GroupedPointWithPort(
+                result[key] = GroupedPointWithPort(
                     ids=point.ids,
                     external_ids=point.external_ids,
                     companies=point.companies,

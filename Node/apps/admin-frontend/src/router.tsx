@@ -9,6 +9,7 @@ import Settings from "@/pages/Settings";
 import CachePolicies from "@/pages/CachePolicies";
 import EmptyLayout from "@/layouts/EmptyLayout";
 import Login from "@/pages/Login";
+import PointSynonyms from "@/pages/PointSynonyms";
 
 
 export const routesConfig = [
@@ -25,6 +26,7 @@ export const routesConfig = [
             { path: ROUTES.DASHBOARD, element: <Dashboard /> },
             { path: ROUTES.DATA_IMPORT, element: <DataImport /> },
             { path: ROUTES.DEMO_GUESTS, element: <DemoGuests /> },
+            { path: ROUTES.SYNONYMS, element: <PointSynonyms /> },
             { path: ROUTES.SETTINGS, element: <Settings /> },
             { path: ROUTES.CACHE, element: <CachePolicies /> },
         ],

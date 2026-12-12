@@ -11,6 +11,12 @@ const FIRST_BRACKET = /[()[\]]/;
  * mostly Cyrillic → "ru", mostly Latin → "en", no letters → null.
  * Latin is matched case-insensitively, so all-caps input counts too.
  * Only the text before the first bracket is counted.
+ *
+ * Typing-time counterpart of the backend's `_detect_value_lang` (complete
+ * sheet/cell values, which ignores only the trailing "(port)" suffix via
+ * `split_trailing_port`). The any-bracket stop here is deliberate: search
+ * text is in-progress, so an unfinished "(ea" or a "[companies]" label part
+ * must not vote, while a finished cell value has no such fragments.
  */
 export function detectLang(text: string): Lang | null {
     const bracket = text.search(FIRST_BRACKET);
