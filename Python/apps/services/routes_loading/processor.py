@@ -4,7 +4,12 @@ from typing import Any
 
 import pandas as pd
 from pandas import DataFrame
-from services.point_synonyms.apply import apply_point_synonyms, load_synonym_rules, point_columns
+from services.point_synonyms.apply import (
+    _detect_value_lang,
+    apply_point_synonyms,
+    load_synonym_rules,
+    point_columns,
+)
 from services.routes_loading.detail.helpers import format_date, none_filter, price_filter
 from services.routes_loading.detail.uploader import (
     create_dropp,
@@ -15,13 +20,16 @@ from services.routes_loading.detail.uploader import (
     load_points,
     load_routes,
     load_services,
+    load_synonyms,
 )
 from shared.exceptions.routes_loading import (
     InvalidRouteTypeException,
     LoadingErrorException,
     PointsWithNanException,
 )
+from shared.models.lang import Lang
 from shared.models.upoader_fields_config import UploaderFieldsConfig
+from shared.orm.point_synonym import PointSynonymApplyMode
 from shared.orm.route import (
     ContainerOwner,
     ContainerShipmentTerms,
@@ -369,6 +377,99 @@ def points_city_concat_terminal(points_df_merged_with_terminal: DataFrame, field
     )]
 
 
+SheetSynonymRule = tuple[int, Lang, str, list[str], PointSynonymApplyMode]
+
+
+def _clean_synonym_cell(value: object) -> str:
+    if isinstance(value, str):
+        return value.strip()
+    if value is None or pd.isna(value):
+        return ""
+    return str(value).strip()
+
+
+def _synonym_name_valid(name: str, lang: Lang) -> bool:
+    """A plain, non-empty name whose detected script matches the declared language."""
+    return (
+        bool(name)
+        and "(" not in name
+        and ")" not in name
+        and _detect_value_lang(name) == lang
+    )
+
+
+def _clean_synonym_variants(cells: list[str], lang: Lang, origin: str) -> list[str] | None:
+    """Clean variant cells; None when any variant fails validation.
+
+    Empty cells are skipped; origin-equal and duplicate variants are dropped.
+    """
+    variants: list[str] = []
+    seen: set[str] = set()
+    for cell in cells:
+        if not cell:
+            continue
+        if not _synonym_name_valid(cell, lang):
+            return None
+        if cell.casefold() == origin.casefold() or cell in seen:
+            continue
+        seen.add(cell)
+        variants.append(cell)
+    return variants
+
+
+def _parse_synonym_row(cells: list[str]) -> tuple[Lang, str, list[str], PointSynonymApplyMode] | None:
+    origin = cells[0]
+    lang_raw = cells[1] if len(cells) > 1 else ""
+    try:
+        lang = Lang(lang_raw.upper())
+        mode = PointSynonymApplyMode(cells[2].upper() if len(cells) > 2 else "")
+    except ValueError:
+        return None
+    if not _synonym_name_valid(origin, lang):
+        return None
+    variants = _clean_synonym_variants(cells[3:], lang, origin)
+    if variants is None:
+        return None
+    return lang, origin, variants, mode
+
+
+def parse_synonyms_sheet(
+    synonyms_df: DataFrame,
+) -> tuple[dict[PointSynonymApplyMode, list[SheetSynonymRule]], list[int]]:
+    """Parse one synonyms sheet: origin | lang (RU/EN) | type (apply mode) | variants, one per cell.
+
+    Every cell is stripped; blank rows are skipped. A row is invalid when the
+    origin is empty or bracketed, the language code is not RU/EN, the type is
+    not an apply mode, or a name's detected script does not match the declared
+    language. Duplicate (type, lang, origin) rows merge their variants.
+    Returns rules grouped by type in first-occurrence order plus 0-based
+    invalid row indices.
+    """
+    merged: dict[tuple[PointSynonymApplyMode, Lang, str], SheetSynonymRule] = {}
+    invalid: list[int] = []
+    for row_index, row in enumerate(synonyms_df.itertuples(index=False, name=None)):
+        cells = [_clean_synonym_cell(value) for value in row]
+        if not any(cells):
+            continue
+        parsed = _parse_synonym_row(cells)
+        if parsed is None:
+            invalid.append(row_index)
+            continue
+        lang, origin, variants, mode = parsed
+        key = (mode, lang, origin)
+        if key in merged:
+            existing = merged[key][3]
+            for variant in variants:
+                if variant not in existing:
+                    existing.append(variant)
+        else:
+            merged[key] = (row_index, lang, origin, variants, mode)
+    grouped: dict[PointSynonymApplyMode, list[SheetSynonymRule]] = {}
+    for rule in merged.values():
+        grouped.setdefault(rule[4], []).append(rule)
+    return grouped, invalid
+
+
 async def load_data(  # noqa: C901
     db_session,
     sea_routes_df: DataFrame,
@@ -379,13 +480,31 @@ async def load_data(  # noqa: C901
     points_df: DataFrame,
     fields_config: UploaderFieldsConfig,
     load_on_warnings: bool = False,
+    synonyms_df: DataFrame | None = None,
 ):
     warnings: list[Any] = []
+
+    sheet_synonyms: dict[PointSynonymApplyMode, list[SheetSynonymRule]] = {}
+    if synonyms_df is not None:
+        sheet_synonyms, invalid_rows = parse_synonyms_sheet(synonyms_df)
+        if invalid_rows:
+            warnings.append(("InvalidSynonymRow", tuple(invalid_rows), "Синонимы"))
     synonym_rules = await load_synonym_rules(db_session)
+
+    # Sheet LOAD rules also apply to this very import (DB rules win ties).
+    synonym_rules = [
+        *synonym_rules,
+        *(
+            (lang, synonym, origin)
+            for _index, lang, origin, variants, _mode in sheet_synonyms.get(PointSynonymApplyMode.LOAD, [])
+            for synonym in variants
+        ),
+    ]
     columns = point_columns(fields_config)
     for frame in (points_df, sea_routes_df, rail_routes_df, truck_routes_df, dropp_df):
         if frame is not None:
             apply_point_synonyms(frame, synonym_rules, columns)
+
     # cleanup DF points
     points_df = points_df.apply(lambda x: x.str.strip() if x.dtype == "str" else x)
     points_df = points_df.drop_duplicates(subset=["city", "country"], ignore_index=False)
@@ -557,4 +676,5 @@ async def load_data(  # noqa: C901
 
     await load_routes(db_session, routes_lst)
     await load_dropp(db_session, dropp_lst)
+    await load_synonyms(db_session, sheet_synonyms)
     return True, len(routes_lst), warnings
