@@ -132,10 +132,11 @@ def group_transfers(
                 break
 
         if excluded:
-            if point.translates[base_lang].name in result:
-                _extend_grouped_point_with_port(result[point.translates[base_lang].name], point)
+            key = point.translates[base_lang].name.strip()
+            if key in result:
+                _extend_grouped_point_with_port(result[key], point)
             else:
-                result[point.translates[base_lang].name] = GroupedPointWithPort(
+                result[key] = GroupedPointWithPort(
                     ids=point.ids,
                     external_ids=point.external_ids,
                     companies=point.companies,
