@@ -34,9 +34,9 @@ def _strip_demo_fields_from_points(data: list, auth: AuthContext, excluded_field
         return
 
     for point in data:
-        point.companies = []
+        point.companies = set()
         for port in point.ports:
-            port.companies = []
+            port.companies = set()
 
 
 def _parse_point_ids(departure_point_ids: Annotated[str, Query]) -> tuple[list[int], list[str]]:

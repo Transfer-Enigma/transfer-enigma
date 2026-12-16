@@ -3,10 +3,18 @@ from dataclasses import dataclass, field
 id_type = int | str
 
 
-@dataclass
+@dataclass(frozen=True, eq=False)
 class Company:
     id: id_type  # noqa: A003
     name: str
+
+    def __hash__(self) -> int:
+        return hash(self.id)
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, Company):
+            return NotImplemented
+        return self.id == other.id
 
 
 @dataclass
@@ -39,7 +47,7 @@ class GroupedPoint:
     """Point after company grouping – contains all companies and IDs for a given full name."""
     ids: set[int] = field(default_factory=set)
     external_ids: set[str] = field(default_factory=set)
-    companies: list[Company] = field(default_factory=list)
+    companies: set[Company] = field(default_factory=set)
     translates: translations_map_type = field(default_factory=dict)
 
 
@@ -47,7 +55,7 @@ class GroupedPoint:
 class GroupedPort:
     ids: set[int] = field(default_factory=set)
     external_ids: set[str] = field(default_factory=set)
-    companies: list[Company] = field(default_factory=list)
+    companies: set[Company] = field(default_factory=set)
     translates: port_translations_map_type = field(default_factory=dict)
 
 
@@ -56,6 +64,6 @@ class GroupedPointWithPort:
     """Final point after port grouping. Contains all original IDs that map to this base point."""
     ids: set[int] = field(default_factory=set)
     external_ids: set[str] = field(default_factory=set)
-    companies: list[Company] = field(default_factory=list)
+    companies: set[Company] = field(default_factory=set)
     translates: translations_map_type = field(default_factory=dict)
     ports: list[GroupedPort] = field(default_factory=list)
