@@ -69,13 +69,10 @@ def _convert_point_to_port(point: GroupedPoint) -> tuple[GroupedPort, translatio
     return result, point_translates
 
 
-def _extend_grouped_point_with_port(base_point: GroupedPointWithPort, point: GroupedPoint):
-    for internal_id in point.ids:
-        base_point.ids.add(internal_id)
-    for external_id in point.external_ids:
-        base_point.external_ids.add(external_id)
-
-    base_point.companies.extend(point.companies)
+def _extend_grouped_point_with_port(base_point: GroupedPointWithPort, point: GroupedPoint) -> None:
+    base_point.ids.update(point.ids)
+    base_point.external_ids.update(point.external_ids)
+    base_point.companies.update(point.companies)
 
 
 def group_companies(
@@ -91,7 +88,7 @@ def group_companies(
         key = point.translates[base_lang].name
 
         if key in result:
-            result[key].companies.append(point.company)
+            result[key].companies.add(point.company)
             if point.company.id in external_companies:
                 result[key].external_ids.add(str(point.id))
             else:
@@ -100,13 +97,13 @@ def group_companies(
             if point.company.id in external_companies:
                 item = GroupedPoint(
                     external_ids={str(point.id)},
-                    companies=[point.company],
+                    companies={point.company},
                     translates=point.translates,
                 )
             else:
                 item = GroupedPoint(
                     ids={int(point.id)},
-                    companies=[point.company],
+                    companies={point.company},
                     translates=point.translates,
                 )
             result[key] = item
@@ -132,10 +129,11 @@ def group_transfers(
                 break
 
         if excluded:
-            if point.translates[base_lang].name in result:
-                _extend_grouped_point_with_port(result[point.translates[base_lang].name], point)
+            key = point.translates[base_lang].name.strip()
+            if key in result:
+                _extend_grouped_point_with_port(result[key], point)
             else:
-                result[point.translates[base_lang].name] = GroupedPointWithPort(
+                result[key] = GroupedPointWithPort(
                     ids=point.ids,
                     external_ids=point.external_ids,
                     companies=point.companies,
