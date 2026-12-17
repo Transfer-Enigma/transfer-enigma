@@ -1,7 +1,7 @@
 import enum
 
 from shared.database import Base
-from sqlalchemy import Enum, String, UniqueConstraint
+from sqlalchemy import Enum, Float, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 
@@ -18,8 +18,8 @@ class ContainerModel(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)  # noqa: A003
     size: Mapped[int] = mapped_column()
-    weight_from: Mapped[float] = mapped_column()
-    weight_to: Mapped[float] = mapped_column()
+    weight_from: Mapped[float] = mapped_column(Float)
+    weight_to: Mapped[float] = mapped_column(Float)
     name: Mapped[str] = mapped_column(String(30))
     type: Mapped[ContainerType] = mapped_column(  # noqa: A003
         Enum(ContainerType, validate_strings=True)

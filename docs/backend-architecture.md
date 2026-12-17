@@ -169,6 +169,13 @@ source?)`: services raise without `source`; points handlers pass
   already enforces the values (a `CHECK` is a no-op for enums, and
   `check_constraint` is not even a recognized `Enum` kwarg). Applied
   migrations are history and keep their flags.
+- ORM float columns pin `Float` explicitly: `mapped_column()` without a type
+  resolves to `Double` (`DOUBLE` on MariaDB) while the migrations use
+  `sa.Float()` (`FLOAT`, single precision), so autogenerate perpetually
+  proposes `FLOAT -> DOUBLE` and `create_all` schemas diverge from migrated
+  ones. Pin `Float` for the price/weight columns (`containers.weight_from/to`,
+  `drop.price/conversation_percents`, `prices.value/conversation_percents`,
+  `service_prices.price`).
 
 ## Concurrency primitives
 
