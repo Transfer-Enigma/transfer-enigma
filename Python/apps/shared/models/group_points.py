@@ -67,3 +67,6 @@ class GroupedPointWithPort:
     companies: set[Company] = field(default_factory=set)
     translates: translations_map_type = field(default_factory=dict)
     ports: list[GroupedPort] = field(default_factory=list)
+    # Fold maps by rule language; empty when no rule touches the point.
+    origin: dict[str, str] = field(default_factory=dict)
+    synonyms: dict[str, list[str]] = field(default_factory=dict)

@@ -1,5 +1,6 @@
 from services.points.group import (
     _extend_grouped_point_with_port,
+    _extract_port_from_name,
     group_companies,
     group_transfers,
 )
@@ -29,6 +30,15 @@ def test_group_transfers_strips_the_excluded_branch_key():
     assert len(result) == 1
     assert result[0].ids == {1}
     assert result[0].external_ids == {"9001"}
+
+
+def test_extract_port_from_name_pins_the_trailing_definition():
+    assert _extract_port_from_name("Name (Port)") == ("Name", "Port")
+    assert _extract_port_from_name("Foo (Bar) Baz (Port)") == ("Foo (Bar) Baz", "Port")
+    assert _extract_port_from_name("Name") == ("Name", None)
+    assert _extract_port_from_name("Name ()") == ("Name", "")
+    assert _extract_port_from_name("Name ") == ("Name", None)
+    assert _extract_port_from_name("  Name (Port) ") == ("Name", "Port")
 
 
 def test_extend_grouped_point_unions_ids_and_companies():

@@ -1,7 +1,17 @@
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-TABLES = {"drop", "service_prices", "prices", "routes", "companies", "containers", "points", "services"}
+TABLES = {
+    "companies",
+    "containers",
+    "drop",
+    "points",
+    "prices",
+    "routes",
+    "services",
+    "service_prices",
+    "point_synonyms",
+}
 
 
 async def create_db_dump(session: AsyncSession, structure: bool, all_tables: bool = False):

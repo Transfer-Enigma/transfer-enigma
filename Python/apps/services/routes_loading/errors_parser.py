@@ -41,32 +41,39 @@ def parse_error(error, row_number, routes_ws_type):
     return f"Неизвестная ошибка {type(error).__name__}: '{error}' (лист {routes_ws}, строка {row_number})"
 
 
-def parse_warning(key, value, routes_ws_name, fields_config: UploaderFieldsConfig):
+def parse_warning(key, value, ws_name, fields_config: UploaderFieldsConfig):
     if key == "MissingRoutesDataException":
         missing_info_parsed = []
         for invalid_row in value:
             row_number = invalid_row["row_index"] + 2
             missing_info_parsed.append({
-                "error": f"Ошибка в листе {routes_ws_name} на строке {row_number} в следующих ячейках:",
+                "error": f"Ошибка в листе {ws_name} на строке {row_number} в следующих ячейках:",
                 "row_number": row_number,
                 "columns": invalid_row["skipped_columns"],
             })
 
         return {
-            "error": f"Ошибка в листе {routes_ws_name}: не заполнены обязательные столбцы "
+            "error": f"Ошибка в листе {ws_name}: не заполнены обязательные столбцы "
                      f"в следующих строках ({len(value)}):",
             "rows_list": missing_info_parsed,
         }
 
+    elif key == "InvalidSynonymRow":
+        return {
+            "error": f"Ошибка в листе {ws_name}: строки не прошли проверку синонимов "
+                     "(язык должен совпадать с письменностью названия, скобки запрещены):",
+            "row_numbers": [i + 2 for i in value],
+        }
+
     elif key == "UnsupportedDateFormat":
         return {
-            "error": f"Ошибка в листе {routes_ws_name}: неподдерживаемый формат столбцов "
+            "error": f"Ошибка в листе {ws_name}: неподдерживаемый формат столбцов "
                      f"{fields_config.effective_from}/{fields_config.effective_to}:",
             "row_numbers": [i + 2 for i in value],
         }
 
     return {
-        "error": f"Неизвестная ошибка '{key}' в листе {routes_ws_name}",
+        "error": f"Неизвестная ошибка '{key}' в листе {ws_name}",
         "row_numbers": [i + 2 for i in value],
     }
 

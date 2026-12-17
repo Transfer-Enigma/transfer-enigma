@@ -1,3 +1,4 @@
+import json
 from collections.abc import Iterable
 
 import pandas as pd
@@ -15,6 +16,7 @@ from shared.orm.company import CompanyModel
 from shared.orm.container import ContainerModel, ContainerType
 from shared.orm.drop import DropModel
 from shared.orm.point import PointModel
+from shared.orm.point_synonym import PointSynonymModel
 from shared.orm.route import (
     ContainerOwner,
     ContainerShipmentTerms,
@@ -465,5 +467,39 @@ async def load_dropp(db_session, dropp: list[Iterable[DropModel]]):
 
             await db_session.merge(item)
             existing_dropp_set.add(dropp_key)
+
+    await db_session.commit()
+
+
+async def load_synonyms(db_session, rules_by_mode):
+    existing_synonyms = {
+        (row.apply_mode, row.lang, row.origin): row
+        for row in (await db_session.execute(select(PointSynonymModel))).scalars().all()
+    }
+
+    for mode, rules in rules_by_mode.items():
+        for _index, lang, origin, variants, _mode in rules:
+            synonym_key = (mode, lang, origin)
+            row = existing_synonyms.get(synonym_key)
+            if row is None:
+                row = await db_session.merge(
+                    PointSynonymModel(
+                        lang=lang,
+                        origin=origin,
+                        synonyms=json.dumps(variants, ensure_ascii=False),
+                        apply_mode=mode,
+                    ),
+                    load=True,
+                )
+                existing_synonyms[synonym_key] = row
+                continue
+
+            merged: list[str] = []
+            seen: set[str] = set()
+            for synonym in [*json.loads(row.synonyms), *variants]:
+                if synonym and synonym.casefold() != origin.casefold() and synonym not in seen:
+                    seen.add(synonym)
+                    merged.append(synonym)
+            row.synonyms = json.dumps(merged, ensure_ascii=False)
 
     await db_session.commit()
