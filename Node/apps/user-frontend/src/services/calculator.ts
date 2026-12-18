@@ -27,6 +27,7 @@ export const serializeCalculatorQueryParams = (payload: ICalculatorPayloadWithCu
     currency: payload.currency,
     headTruck: payload.headTruck ? "1" : undefined,
     tailTruck: payload.tailTruck ? "1" : undefined,
+    viaAlternativePorts: payload.viaAlternativePorts ? "1" : undefined,
 });
 
 export function deserializeCalculatorQueryParams(query: Record<string, unknown>) {
@@ -54,6 +55,8 @@ export function deserializeCalculatorQueryParams(query: Record<string, unknown>)
     if (query.headTruck) params.headTruck = true;
 
     if (query.tailTruck) params.tailTruck = true;
+
+    if (query.viaAlternativePorts) params.viaAlternativePorts = true;
 
     return params;
 }
@@ -110,6 +113,7 @@ export async function updateRoutesSSE(payload: ICalculatorPayload) {
             currency: currentRate,
             headTruck: payload.headTruck,
             tailTruck: payload.tailTruck,
+            viaAlternativePorts: payload.viaAlternativePorts ?? false,
         })) {
             if (event.type === "route") {
                 collected.push(event.route);
@@ -189,6 +193,9 @@ function processRoutes(routes: (RouteDescriptor | RouteExtendedDescriptor)[], so
         let hasNoBasePrice = false;
 
         for (const segment of routeDescriptor[0]) {
+            if (segment.arrived_via_alternative_port && !missing.includes("alternative_transfer"))
+                missing.push("alternative_transfer");
+
             if ((segment as ISinglePriceSegment).price !== undefined) {
                 const singlePriceSegment = segment as ISinglePriceSegment;
 

@@ -43,6 +43,8 @@ const missingLabels = computed((): string[] =>
             return "нет базовой цены";
         if (item.startsWith("estimate:"))
             return `оценка по аналогичному маршруту: ${item.slice("estimate:".length)}`;
+        if (item === "alternative_transfer")
+            return "нет цены трансфера до запрошенного порта";
         return `нет цены услуги: ${item.slice("service:".length)}`;
     })
 );
@@ -97,6 +99,9 @@ watch(allRoutesSelectedSignalRef, () => (routeSelected.value = allRoutesSelected
                             v-else
                             @update:price="([val, priceIndex]) => $emit('update:multiPrice', val, priceIndex, i)"
                         />
+                        <div v-if="segment.arrived_via_alternative_port" class="text-warning">
+                            Прибытие через альтернативный порт
+                        </div>
                         <div v-if="segment.container_substituted" class="text-warning">
                             Тариф по другому типу контейнера:
                             {{ (segment as ISinglePriceSegment).container?.name ?? (segment as IMultiPriceSegment).prices?.[0]?.container?.name }}
