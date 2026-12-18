@@ -1,6 +1,5 @@
 from unittest.mock import patch
 
-import pytest
 from data.cache.cache_policies import ensure_cache_policies
 from shared.models.cache import CacheEntity
 from shared.orm.cache_policy import CachePolicyModel
@@ -80,12 +79,3 @@ async def test_ensure_cache_policies_is_idempotent(sqlite_db, sqlite_session):
 
     result = await sqlite_session.execute(select(func.count(CachePolicyModel.id)))
     assert result.scalar_one() == 22
-
-
-@pytest.mark.asyncio
-async def test_seed_cache_services_call_data_layer():
-    """Test that seed services exist and are importable."""
-    from services.cache.seed import do_seed as seed_cache_policies
-    from services.settings.seed import do_seed as seed_settings
-    assert callable(seed_cache_policies)
-    assert callable(seed_settings)

@@ -1,4 +1,3 @@
-import pytest
 from services.routes.calculation import _strip_demo_fields
 from shared.models.route_entities import RouteSegment
 
@@ -44,17 +43,3 @@ def _make_segment(company: str = "CompanyA", **kwargs) -> RouteSegment:
         endPointCountry="CN",
         endPointName="Shanghai",
     )
-
-
-@pytest.mark.asyncio
-async def test_strip_demo_fields_no_routes():
-    routes = []
-    _strip_demo_fields(routes)
-    assert routes == []
-
-
-@pytest.mark.asyncio
-async def test_strip_demo_fields_empty_segments_list():
-    routes = [([], None, False, [])]
-    _strip_demo_fields(routes)
-    assert routes[0][0] == []

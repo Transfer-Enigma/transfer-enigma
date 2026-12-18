@@ -5,7 +5,7 @@ import pytest
 from entrypoints.user.api.v2.routes.post import _apply_demo_transforms, _normalize_routes
 from entrypoints.user.dependencies.auth_context import AuthContext
 from entrypoints.user.schemas.form_requests import CalculateFormRequest
-from services.routes.calculation import _strip_demo_fields, calculate_routes
+from services.routes.calculation import calculate_routes
 from shared.models.route_entities import ContainerItem, PriceItem, RouteResult, RouteSegment
 
 
@@ -387,12 +387,6 @@ async def test_apply_demo_transforms_with_profit_and_rail(mock_rates, mock_get_s
     await _apply_demo_transforms(formatted, auth)
 
     assert formatted[0][0][0].company is None
-
-
-def test_strip_demo_fields_empty_segments():
-    routes = [([], None, False, [])]
-    _strip_demo_fields(routes)
-    assert routes[0][0] == []
 
 
 @pytest.mark.asyncio

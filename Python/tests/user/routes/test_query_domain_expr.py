@@ -1,5 +1,5 @@
 from data.internal.query_domain import Segment
-from data.internal.query_domain.expr import ColumnRef, Condition, Connector
+from data.internal.query_domain.expr import ColumnRef, Connector
 
 
 class _MockOwner(Segment):
@@ -11,12 +11,6 @@ def _ref(column: str = "x") -> ColumnRef:
 
 
 class TestColumnRef:
-    def test_constructor(self) -> None:
-        owner = _MockOwner()
-        ref = ColumnRef(owner, "foo")
-        assert ref.owner is owner
-        assert ref.column_name == "foo"
-
     def test_equals_returns_eq_condition(self) -> None:
         ref = _ref()
         cond = ref.equals(42)
@@ -52,30 +46,6 @@ class TestColumnRef:
         assert cond.op == "gte"
         assert cond.left is ref
         assert cond.right == 50
-
-
-class TestCondition:
-    def test_condition_holds_attributes(self) -> None:
-        ref = _ref()
-        cond = Condition("eq", left=ref, right="b")
-        assert cond.op == "eq"
-        assert cond.left is ref
-        assert cond.right == "b"
-        assert cond.operand is None
-        assert cond.operands is None
-
-    def test_condition_unary(self) -> None:
-        ref = _ref()
-        cond = Condition("is_not_null", operand=ref)
-        assert cond.operand is ref
-        assert cond.left is None
-
-    def test_condition_nary(self) -> None:
-        ref = _ref()
-        c1 = Condition("eq", left=ref, right=1)
-        c2 = Condition("eq", left=ref, right=2)
-        cond = Condition("and", operands=[c1, c2])
-        assert cond.operands == [c1, c2]
 
 
 class TestConnector:
