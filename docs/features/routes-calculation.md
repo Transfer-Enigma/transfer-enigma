@@ -186,6 +186,19 @@ requested port by synonyms. Routes arriving through one are marked
 transfer to the requested port has no price in the tables, so such
 routes are incomplete rather than silently assuming free transfer.
 
+## Door-to-door (tail truck)
+
+With `tailTruck` enabled, each internal destination is calculated
+twice: once direct into the final city and once with a tail TRUCK leg
+into it. The door variant's truck leg can start at any port or station
+with a truck tariff to the final city, so direct arrivals and
+arrivals via a neighbouring port plus trucking (for example Saint
+Petersburg to Moscow) land in one result list and compare by total.
+No truck leg is invented for an arbitrary address: a price exists only
+where a truck tariff to that city exists. With `tailTruck` off,
+behaviour is unchanged (no truck leg). Head truck keeps its previous
+single-variant behaviour.
+
 ## Feature flags
 
 DB-backed settings in group `feature-flag`, read in `find_all_paths()` via

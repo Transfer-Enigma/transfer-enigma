@@ -433,10 +433,10 @@ async def test_truck_end_point_forwarded_to_internal():
         request = _make_request(tail_truck=True)
         await calculate_routes(request)
 
-    mock_agg.find_all_paths.assert_called_once()
-    _, kwargs = mock_agg.find_all_paths.call_args
-    assert kwargs["head_truck"] is False
-    assert kwargs["tail_truck"] is True
+    assert mock_agg.find_all_paths.call_count == 2
+    tail_flags = sorted(call.kwargs["tail_truck"] for call in mock_agg.find_all_paths.call_args_list)
+    assert tail_flags == [False, True]
+    assert all(call.kwargs["head_truck"] is False for call in mock_agg.find_all_paths.call_args_list)
 
 
 @pytest.mark.asyncio
