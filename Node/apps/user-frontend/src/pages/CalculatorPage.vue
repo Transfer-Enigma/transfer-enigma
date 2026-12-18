@@ -5,7 +5,7 @@ import CalculatorForm from "@/widgets/CalculatorForm.vue";
 import CurrencySelect from "@/widgets/CurrencySelect.vue";
 import ResultsWidget from "@/widgets/ResultsWidget.vue";
 
-import { clearRoutes, revalidateRoutes, serializeCalculatorQueryParams, updateRoutesSSE } from "@/services/calculator";
+import { clearRoutes, downloadRoutesCsv, revalidateRoutes, serializeCalculatorQueryParams, updateRoutesSSE } from "@/services/calculator";
 import { useCalculationStatus } from "@/composables/useCalculationStatus";
 import { useDemoAuth } from "@/stores/demoAuth";
 import { useRates } from "@/stores/rates";
@@ -28,6 +28,7 @@ interface Props {
     currency?: string;
     headTruck?: boolean;
     tailTruck?: boolean;
+    viaAlternativePorts?: boolean;
 }
 
 const props = defineProps<Props>();
@@ -64,10 +65,11 @@ if (!dateModel.value) dateModel.value = new Date().toLocaleDateString("en-CA");
 
 const departureIdsModel = ref<IdIsExternal[]>();
 const destinationIdsModel = ref<IdIsExternal[]>();
-const containerTypeModel = ref<string>("20");
+const containerTypeModel = ref<string>("20DC");
 const containerWeightModel = ref<number>();
 const headTruckModel = ref<boolean>(false);
 const tailTruckModel = ref<boolean>(false);
+const viaAlternativePortsModel = ref<boolean>(false);
 
 const loading = ref(false);
 
@@ -87,6 +89,7 @@ for (const [key, val] of Object.entries(props)) {
 
 if (props.headTruck !== undefined) headTruckModel.value = props.headTruck;
 if (props.tailTruck !== undefined) tailTruckModel.value = props.tailTruck;
+if (props.viaAlternativePorts !== undefined) viaAlternativePortsModel.value = props.viaAlternativePorts;
 
 async function calculate(pushURL: boolean = true) {
     loading.value = true;
@@ -107,6 +110,7 @@ async function calculate(pushURL: boolean = true) {
                 currency: ratesStore.currentRate,
                 headTruck: headTruckModel.value,
                 tailTruck: tailTruckModel.value,
+                viaAlternativePorts: viaAlternativePortsModel.value,
             }),
         });
 
@@ -118,6 +122,7 @@ async function calculate(pushURL: boolean = true) {
         containerWeight: containerWeightModel.value,
         headTruck: headTruckModel.value,
         tailTruck: tailTruckModel.value,
+        viaAlternativePorts: viaAlternativePortsModel.value,
     });
 
     loading.value = false;
@@ -132,6 +137,7 @@ function reset() {
     destinationIdsModel.value = undefined;
     headTruckModel.value = false;
     tailTruckModel.value = false;
+    viaAlternativePortsModel.value = false;
     clearRoutes();
     useCalculationStatus().reset();
 }
@@ -180,6 +186,7 @@ onMounted(() => {
                 v-model:container-weight="containerWeightModel"
                 v-model:head-truck="headTruckModel"
                 v-model:tail-truck="tailTruckModel"
+                v-model:via-alternative-ports="viaAlternativePortsModel"
                 @calculate="calculate"
                 @reset="reset"
             />
@@ -202,6 +209,8 @@ onMounted(() => {
             </button>
 
             <button class="btn btn-success" :disabled="!routesRef" @click="saveInPdf">Сохранить результат в PDF</button>
+
+            <button class="btn btn-success" :disabled="!routesRef?.length" @click="downloadRoutesCsv(routesRef!)">Экспорт CSV</button>
         </template>
     </div>
 
