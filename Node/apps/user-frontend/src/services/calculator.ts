@@ -266,6 +266,9 @@ function processRoutes(routes: (RouteDescriptor | RouteExtendedDescriptor)[], so
                 continue;
             }
 
+            if (service.estimated)
+                missing.push(`estimate:${service.name}`);
+
             // A service carries its leg percent, applied once in the with-conversion total even for rouble services.
             const [inc, incWithConv] = convertToCurrentRate(service.price, service.currency, service.conversation_percents ?? 0, true);
 
