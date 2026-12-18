@@ -74,7 +74,7 @@ watch(allRoutesSelectedSignalRef, () => (routeSelected.value = allRoutesSelected
                     <div class="col-md-11">
                         <SinglePriceSegment
                             :segment="segment as ISinglePriceSegment"
-                            v-if="(segment as ISinglePriceSegment).price"
+                            v-if="(segment as ISinglePriceSegment).price !== undefined"
                             @update:price="(val: number) => $emit('update:singlePrice', val, i)"
                         />
                         <MultiPriceSegment
@@ -82,6 +82,10 @@ watch(allRoutesSelectedSignalRef, () => (routeSelected.value = allRoutesSelected
                             v-else
                             @update:price="([val, priceIndex]) => $emit('update:multiPrice', val, priceIndex, i)"
                         />
+                        <div v-if="segment.container_substituted" class="text-warning">
+                            Тариф по другому типу контейнера:
+                            {{ (segment as ISinglePriceSegment).container?.name ?? (segment as IMultiPriceSegment).prices?.[0]?.container?.name }}
+                        </div>
                     </div>
                     <div class="col-md-1 segments-divider" v-if="i < segments.length - 1">
                         <span class="d-md-inline">&rightarrow;</span>

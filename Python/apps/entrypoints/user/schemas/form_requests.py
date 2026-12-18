@@ -1,6 +1,11 @@
 import datetime
+from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
+
+ContainerRequestType = Literal["20DC", "40DC", "40HC"]
+
+_LEGACY_CONTAINER_TYPES = {"20": "20DC", "40": "40HC"}
 
 
 class CalculateFormRequest(BaseModel):
@@ -12,7 +17,15 @@ class CalculateFormRequest(BaseModel):
     destinationExternalIds: list[str]
 
     cargoWeight: float
-    containerType: int
+    containerType: ContainerRequestType
 
     headTruck: bool = False
     tailTruck: bool = False
+
+    @field_validator("containerType", mode="before")
+    @classmethod
+    def _normalize_container_type(cls, value: object) -> object:
+        if isinstance(value, str):
+            normalized = value.strip().upper()
+            return _LEGACY_CONTAINER_TYPES.get(normalized, normalized)
+        return value

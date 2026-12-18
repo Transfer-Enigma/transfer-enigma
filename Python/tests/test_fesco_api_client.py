@@ -131,7 +131,8 @@ class TestTransformService:
         assert result.currency == "USD"
         assert result.price == 200.0
         assert result.checked is True
-        assert result.mandatory is True
+        assert result.included is True
+        assert result.mandatory is False
 
     def test_service_with_group(self):
         service = {
@@ -665,26 +666,26 @@ class TestSearchContainerIds:
             ContainerItem(id=2, size=20, type="DC", weight_from=28001, weight_to=50000, name="20DC"),
         ]
 
-        assert search_container_ids(containers, weight=20000, container_type=20) == [1]
-        assert search_container_ids(containers, weight=30000, container_type=20) == [2]
+        assert search_container_ids(containers, weight=20000, container_type="20DC") == [1]
+        assert search_container_ids(containers, weight=30000, container_type="20DC") == [2]
 
     def test_no_weight_to_returns_id(self):
         containers = [
             ContainerItem(id=1, size=20, type="DC", weight_from=0, weight_to=None, name="20DC"),
         ]
-        assert search_container_ids(containers, weight=99999, container_type=20) == [1]
+        assert search_container_ids(containers, weight=99999, container_type="20DC") == [1]
 
     def test_no_match_returns_empty(self):
         containers = [
             ContainerItem(id=1, size=20, type="DC", weight_from=0, weight_to=28000, name="20DC"),
         ]
-        assert search_container_ids(containers, weight=99999, container_type=20) == []
+        assert search_container_ids(containers, weight=99999, container_type="20DC") == []
 
     def test_wrong_size_returns_empty(self):
         containers = [
             ContainerItem(id=1, size=20, type="DC", weight_from=0, weight_to=28000, name="20DC"),
         ]
-        assert search_container_ids(containers, weight=20000, container_type=40) == []
+        assert search_container_ids(containers, weight=20000, container_type="40HC") == []
 
 
 class TestGetDeparturePoints:
