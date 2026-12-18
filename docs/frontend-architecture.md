@@ -81,6 +81,7 @@ TypeScript + Bootstrap 5.
 | `interfaces/` | shared TypeScript interfaces |
 | `providers/` | `auth.ts` (demo/feature-flag wiring, see below) |
 | `router/`, `styles/` | routing setup; global styles |
+| `public/` | static files incl. `favicon.svg` site icon |
 
 ### Pinia timing constraints (critical)
 
