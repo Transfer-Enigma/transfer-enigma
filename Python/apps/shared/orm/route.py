@@ -6,7 +6,7 @@ from shared.orm.company import CompanyModel
 from shared.orm.container import ContainerModel
 from shared.orm.point import PointModel
 from shared.orm.service import ServiceModel
-from sqlalchemy import DateTime, Enum, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import DateTime, Enum, Float, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 
@@ -48,9 +48,9 @@ class PriceModel(Base):
     route_id: Mapped[int] = mapped_column(ForeignKey("routes.id", name="fk__price_route", ondelete="CASCADE"))
     container_id: Mapped[int] = mapped_column(ForeignKey("containers.id", name="fk__price_container"))
 
-    value: Mapped[float | None] = mapped_column(nullable=True, default=None)
+    value: Mapped[float | None] = mapped_column(Float, nullable=True, default=None)
     currency: Mapped[str] = mapped_column(String(10))
-    conversation_percents: Mapped[float] = mapped_column(default=0)
+    conversation_percents: Mapped[float] = mapped_column(Float, default=0)
 
     container: Mapped[ContainerModel] = relationship()
     route: Mapped[RouteModel] = relationship("RouteModel", back_populates="prices")
@@ -117,6 +117,8 @@ class ServicePriceModel(Base):
 
     __tablename__ = "service_prices"
 
+    __table_args__ = (UniqueConstraint(*uid, name="uk__fingerprint"),)
+
     id: Mapped[int] = mapped_column(primary_key=True)  # noqa: A003
 
     route_id: Mapped[int] = mapped_column(
@@ -134,7 +136,7 @@ class ServicePriceModel(Base):
     )
 
     currency: Mapped[str] = mapped_column(String(10), nullable=False)
-    price: Mapped[float] = mapped_column(nullable=False)
+    price: Mapped[float] = mapped_column(Float, nullable=False)
 
     route: Mapped[RouteModel] = relationship(back_populates="services")
     service: Mapped[ServiceModel] = relationship()
