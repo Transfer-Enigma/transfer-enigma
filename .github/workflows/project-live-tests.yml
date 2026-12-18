@@ -1,0 +1,279 @@
+name: project-live-tests
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+  schedule:
+    - cron: "0 4 * * 2,5"
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: "Which live test stages to run"
+        required: false
+        default: all
+        type: choice
+        options:
+          - all
+          - api
+          - ui
+          - quality
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || (!github.event.pull_request.draft && (contains(github.event.pull_request.labels.*.name, 'needs:live-tests:api') || contains(github.event.pull_request.labels.*.name, 'needs:live-tests:ui') || contains(github.event.pull_request.labels.*.name, 'needs:live-tests:quality'))) && (github.event_name != 'pull_request' || (github.event.action != 'unlabeled' && github.event.action != 'labeled') || startsWith(github.event.label.name || '', 'needs:live-tests:'))
+    runs-on: ubuntu-latest
+    name: "Build live stack images"
+    concurrency:
+      group: live-tests-${{ github.ref }}-build
+      cancel-in-progress: true
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Build stack images
+        uses: ./.github/actions/live-stack
+        with:
+          build-only: "true"
+
+      - name: Save stack images
+        run: |
+          docker save \
+            danielgreen1806/calculator-python-apps:latest-stable \
+            danielgreen1806/calculator-db-migration:latest-stable \
+            danielgreen1806/calculator-reverseproxy:latest-stable \
+            -o live-stack-images.tar
+
+      - name: Upload stack images
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-stack-images
+          path: live-stack-images.tar
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+
+  api:
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.stage == 'all' || inputs.stage == 'api')) || (!github.event.pull_request.draft && contains(github.event.pull_request.labels.*.name, 'needs:live-tests:api')) && (github.event_name != 'pull_request' || (github.event.action != 'unlabeled' && github.event.action != 'labeled') || startsWith(github.event.label.name || '', 'needs:live-tests:api'))
+    needs: build
+    runs-on: ubuntu-latest
+    name: "Run live API tests"
+    concurrency:
+      group: live-tests-${{ github.ref }}-api
+      cancel-in-progress: true
+    timeout-minutes: 60
+    env:
+      LIVE_BASE_URL: http://127.0.0.1:8090
+      ADMIN_LOGIN: admin
+      ADMIN_PASSWORD: admin
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Download stack images
+        uses: actions/download-artifact@v4
+        with:
+          name: live-stack-images
+
+      - name: Load stack images
+        run: docker load -i live-stack-images.tar
+
+      - name: Start stack
+        uses: ./.github/actions/live-stack
+        with:
+          skip-build: "true"
+          google-service-account-json: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          default-gsheets-url: ${{ secrets.DEFAULT_GSHEETS_URL }}
+
+      - name: Run API live tests
+        working-directory: live-tests/api
+        env:
+          LIVE_GSHEETS_URL: ${{ secrets.DEFAULT_GSHEETS_URL }}
+          LIVE_SEA_WS: ${{ vars.LIVE_SEA_WS || 'SEA' }}
+          LIVE_RAIL_WS: ${{ vars.LIVE_RAIL_WS || 'RAIL' }}
+          LIVE_TRUCK_WS: ${{ vars.LIVE_TRUCK_WS || 'TRUCK' }}
+          LIVE_DROPP_WS: ${{ vars.LIVE_DROPP_WS || 'DROPP' }}
+          LIVE_POINTS_WS: ${{ vars.LIVE_POINTS_WS || 'POINTS' }}
+          LIVE_SERVICES_WS: ${{ vars.LIVE_SERVICES_WS || 'SERVICES' }}
+          LIVE_SYNONYMS_WS: ${{ vars.LIVE_SYNONYMS_WS || 'SYNONYMS' }}
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          pytest
+
+      - name: Stop stack
+        if: always()
+        run: docker compose down -v
+
+  ui:
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.stage == 'all' || inputs.stage == 'ui')) || (!github.event.pull_request.draft && contains(github.event.pull_request.labels.*.name, 'needs:live-tests:ui')) && (github.event_name != 'pull_request' || (github.event.action != 'unlabeled' && github.event.action != 'labeled') || startsWith(github.event.label.name || '', 'needs:live-tests:ui'))
+    needs: build
+    runs-on: ubuntu-latest
+    name: "Run live UI tests"
+    concurrency:
+      group: live-tests-${{ github.ref }}-ui
+      cancel-in-progress: true
+    timeout-minutes: 60
+    env:
+      LIVE_BASE_URL: http://127.0.0.1:8090
+      ADMIN_LOGIN: admin
+      ADMIN_PASSWORD: admin
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Download stack images
+        uses: actions/download-artifact@v4
+        with:
+          name: live-stack-images
+
+      - name: Load stack images
+        run: docker load -i live-stack-images.tar
+
+      - name: Start stack
+        uses: ./.github/actions/live-stack
+        with:
+          skip-build: "true"
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-ui-${{ hashFiles('live-tests/ui/package-lock.json') }}
+
+      - name: Run UI live tests
+        working-directory: live-tests/ui
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm test
+
+      - name: Upload UI test artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-ui-artifacts
+          path: live-tests/ui/test-results/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Stop stack
+        if: always()
+        run: docker compose down -v
+
+  quality:
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.stage == 'all' || inputs.stage == 'quality')) || (!github.event.pull_request.draft && contains(github.event.pull_request.labels.*.name, 'needs:live-tests:quality')) && (github.event_name != 'pull_request' || (github.event.action != 'unlabeled' && github.event.action != 'labeled') || startsWith(github.event.label.name || '', 'needs:live-tests:quality'))
+    needs: build
+    runs-on: ubuntu-latest
+    name: "Run live quality tests"
+    concurrency:
+      group: live-tests-${{ github.ref }}-quality
+      cancel-in-progress: true
+    timeout-minutes: 60
+    env:
+      LIVE_BASE_URL: http://127.0.0.1:8090
+      ADMIN_LOGIN: admin
+      ADMIN_PASSWORD: admin
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Download stack images
+        uses: actions/download-artifact@v4
+        with:
+          name: live-stack-images
+
+      - name: Load stack images
+        run: docker load -i live-stack-images.tar
+
+      - name: Restore judge model state
+        uses: actions/cache@v4
+        with:
+          path: live-tests/quality/report/judge-state.json
+          key: live-judge-model-${{ github.run_id }}
+          restore-keys: |
+            live-judge-model-
+
+      - name: Start stack
+        uses: ./.github/actions/live-stack
+        with:
+          skip-build: "true"
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-quality-${{ hashFiles('live-tests/quality/package-lock.json') }}
+
+      - name: Install OpenCode CLI
+        env:
+          OPENCODE_VERSION: v2.6.4
+          OPENCODE_SHA256: df2551f1e95cb7f2a2582643303693faf09d0cda16689d5f9f7b1ff380bdd170
+        run: |
+          mkdir -p "$RUNNER_TEMP/opencode"
+          curl -fsSL -o "$RUNNER_TEMP/opencode.tar.gz" "https://github.com/anomalyco/opencode/releases/download/${OPENCODE_VERSION}/opencode-linux-x64.tar.gz"
+          echo "${OPENCODE_SHA256}  $RUNNER_TEMP/opencode.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/opencode.tar.gz" -C "$RUNNER_TEMP/opencode"
+          echo "OPENCODE_BIN=$RUNNER_TEMP/opencode/opencode" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/opencode/opencode" --version
+
+      - name: Run quality live tests
+        working-directory: live-tests/quality
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm test
+
+      - name: Upload quality report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-quality-report
+          path: live-tests/quality/report/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Write quality report to job summary
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import csv
+          import os
+          import pathlib
+
+          report = pathlib.Path("live-tests/quality/report/report.csv")
+          summary_path = pathlib.Path(os.environ["GITHUB_STEP_SUMMARY"])
+
+          def cell(value):
+              return (value or "").replace("|", "\\|").replace("\n", " ").strip()
+
+          with summary_path.open("a") as summary:
+              if not report.exists():
+                  summary.write("Quality report was not generated.\n")
+                  raise SystemExit(0)
+
+              with report.open(newline="") as handle:
+                  rows = list(csv.DictReader(handle))
+
+              summary.write("## Live quality report\n\n")
+              summary.write("| step | screenshot | result | comment |\n")
+              summary.write("| --- | --- | --- | --- |\n")
+              for row in rows:
+                  summary.write("| {} | {} | {} | {} |\n".format(
+                      cell(row.get("step", "")),
+                      cell(row.get("screenshot", "")),
+                      cell(row.get("result", "")),
+                      cell(row.get("comment", "")),
+                  ))
+          PY
+
+      - name: Stop stack
+        if: always()
+        run: docker compose down -v

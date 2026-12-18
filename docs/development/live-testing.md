@@ -146,3 +146,64 @@ npm test
 The OpenCode CLI must be installed and available in `PATH`. The report is
 regenerated on every run under `report/` (git-ignored).
 
+## CI
+
+`.github/workflows/project-live-tests.yml` first runs a `build` job that
+bakes the stack images tagged `latest-stable` once (shared build cache)
+and uploads them as an artifact; each stage job then loads the images
+(shared setup lives in the `live-stack` composite action), prepares a
+`.env` and self-signed nginx certificates, runs migrations, starts its
+own stack and waits for `http://127.0.0.1:8090/` and the API
+entrypoints. The three stage jobs run in parallel. On a pull request a
+stage runs only when the PR is not a draft and carries its label:
+`needs:live-tests:api`, `needs:live-tests:ui` or
+`needs:live-tests:quality`; apply the labels the change needs before
+marking the PR ready for review. The scheduled runs (Tuesdays and
+Fridays, 04:00 UTC) run all three stages; manual dispatch accepts a
+`stage` choice (`all` by default, or a single `api`/`ui`/`quality`).
+Merges to `master` do not trigger the workflow. The live checks are not
+required merge checks.
+
+The quality `report/` directory (`report.csv`, `screenshots/`,
+`judge.log` and `judge-state.json`) is uploaded as the
+`live-quality-report` artifact with `if: always()`, and the report
+table is also written to the job summary. The workflow fails if any of
+the three stages fails; the quality stage itself is blocking only on
+`ERROR`/`CRITICAL` rows in its report. In CI the OpenCode CLI v2.6.4 is
+installed from the GitHub release tarball; the default free vision models
+need no auth. Playwright browsers are cached between runs keyed by the
+stage lockfiles.
+
+Only the API stage's stack `.env` receives
+`GOOGLE_SERVICE_ACCOUNT_JSON` from the repository secret of the same name
+(when present) and `DEFAULT_GSHEETS_URL` from the optional repository
+secret of the same name (placeholder otherwise); the UI and quality
+stages run without either secret. The Google Sheets import
+test additionally needs `LIVE_GSHEETS_URL` in the test environment, which
+the workflow sets from `DEFAULT_GSHEETS_URL`; worksheet names come from
+the optional repository variables `LIVE_SEA_WS`, `LIVE_RAIL_WS`,
+`LIVE_TRUCK_WS`, `LIVE_DROPP_WS`, `LIVE_POINTS_WS`, `LIVE_SERVICES_WS`,
+`LIVE_SYNONYMS_WS` (fixture defaults `SEA`/`RAIL`/`TRUCK`/`DROPP`/
+`POINTS`/`SERVICES`/`SYNONYMS`).
+
+## Coverage and known gaps
+
+Covered live: auth and demo flow (validate, feature flags, profit
+overrides), admin CRUD for every resource, settings (including locked
+rows), cache policies, DB dump, XLSX import scenarios and the
+Google Sheets import path, v2/v3 points (including SEARCH_MERGE folding)
+and route calculation (direct, SEA+RAIL feature flag, demo blurring,
+SSE events), calculator UI (login, manual and query-prefilled demo
+calculation, services expansion, edit-mode exclusion, reset, dark/light
+theme toggle, synonym search by SEARCH alias and SEARCH_MERGE folding),
+admin UI pages and CRUD dialogs, 404 page, and
+screenshot-based visual assessment of the main pages (the calculator in
+both color themes; the admin app has a single theme).
+
+Not covered live (by design or environment): PDF printing
+(`window.print` has no headless assertion), admin UI file-upload import
+(depends on the stack's configured worksheet names; the same endpoint is
+covered via API uploads), calculator truck toggles against seeded data
+(truck point endpoints are covered via API), FESCO-backed points and
+routes (external service; covered by unit tests with mocks), and the
+disabled routes/points management pages (no UI exists yet).

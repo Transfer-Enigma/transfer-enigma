@@ -1,0 +1,139 @@
+name: Start live stack
+description: Build images, prepare configuration, migrate, start the stack and wait for it
+
+inputs:
+  skip-build:
+    description: "Skip the image build (images are loaded by the caller)"
+    required: false
+    default: "false"
+  build-only:
+    description: "Build images only; skip configuration, migrations and stack start"
+    required: false
+    default: "false"
+  google-service-account-json:
+    description: "Service account JSON for the stack .env (optional)"
+    required: false
+    default: ""
+  default-gsheets-url:
+    description: "Real Google Sheets URL for the stack .env (optional)"
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      if: inputs.build-only != 'true'
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.14'
+
+    - name: Set up Node.js
+      if: inputs.build-only != 'true'
+      uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+
+    - name: Set up Docker Buildx
+      if: inputs.skip-build != 'true'
+      uses: docker/setup-buildx-action@v3
+
+    - name: Build stack images
+      if: inputs.skip-build != 'true'
+      uses: docker/bake-action@v5
+      env:
+        TAG: latest-stable
+      with:
+        files: docker-bake.hcl
+        load: true
+        set: |
+          *.cache-to=type=gha,mode=max
+          *.cache-from=type=gha
+
+    - name: Prepare stack configuration
+      if: inputs.build-only != 'true'
+      env:
+        GOOGLE_SERVICE_ACCOUNT_JSON: ${{ inputs.google-service-account-json }}
+        DEFAULT_GSHEETS_URL: ${{ inputs.default-gsheets-url }}
+      run: |
+        mkdir -p cert logs resources config/database/backups config/database/mariadb-data config/redis/data
+        sudo chown 999:999 config/redis/data
+        sudo chown 1000:1000 logs
+        openssl req -x509 -nodes -newkey rsa:2048 -days 1 \
+          -keyout cert/server.key -out cert/server.crt -subj "/CN=localhost"
+        cp cert/server.crt cert/ca.crt
+        chmod 644 cert/server.key cert/server.crt cert/ca.crt
+        cat > .env <<'EOF'
+        DOCKER_PROD_IMAGES_TAG=latest-stable
+        ENVIRONMENT=dev
+        DISABLE_ADMIN_AUTH_CHECK=false
+        DISABLE_USER_AUTH_CHECK=false
+        LOG_LEVEL=INFO
+        DB_USER=live
+        DB_PASS=live
+        DB_NAME=live
+        DB_HOST=database
+        DB_PORT=3306
+        DB_SCHEME=mysql+aiomysql
+        DB_COLLATE=utf8mb4_unicode_ci
+        DB_LOG_LEVEL=WARNING
+        DB_LOG_OUTPUT=both
+        ADMIN_LOGIN=admin
+        ADMIN_PASSWORD=admin
+        JWT_ALGORITHM=HS256
+        AUTHJWT_SECRET_KEY=live-tests-secret-key
+        ACCESS_TOKEN_EXPIRE_MINUTES=30
+        REFRESH_TOKEN_EXPIRE_MINUTES=4320
+        APP_PORT=8090
+        APP_SSL_PORT=8443
+        ADMINER_PORT=8091
+        ADMIN_FRONT_PORT=3000
+        FRONTEND_PORT=5173
+        FESCO_API_KEY=
+        REDIS_HOST=redis
+        REDIS_PORT=6379
+        REDIS_DB=0
+        DEFAULT_GSHEETS_URL=http://127.0.0.1:1/unused
+        DEFAULT_SEA_ROUTES_WS=SEA
+        DEFAULT_RAIL_ROUTES_WS=RAIL
+        DEFAULT_TRUCK_ROUTES_WS=TRUCK
+        DEFAULT_DROPP_ROUTES_WS=DROPP
+        DEFAULT_POINTS_WS=POINTS
+        DEFAULT_SERVICES_WS=SERVICES
+        DEFAULT_SYNONYMS_WS=SYNONYMS
+        CACHE_POLICIES_REFRESH_INTERVAL_SECONDS=10
+        EOF
+        if [ -n "$DEFAULT_GSHEETS_URL" ]; then
+          grep -v '^DEFAULT_GSHEETS_URL=' .env > .env.tmp
+          printf 'DEFAULT_GSHEETS_URL=%s\n' "$DEFAULT_GSHEETS_URL" >> .env.tmp
+          mv .env.tmp .env
+        fi
+        if [ -n "$GOOGLE_SERVICE_ACCOUNT_JSON" ]; then
+          python3 "$GITHUB_ACTION_PATH/write-google-secret.py"
+        fi
+      shell: bash
+
+    - name: Run database migrations
+      if: inputs.build-only != 'true'
+      run: docker compose -f docker-compose.migrate.yml run --rm dbmigrator upgrade head
+      shell: bash
+
+    - name: Start stack
+      if: inputs.build-only != 'true'
+      run: docker compose up -d
+      shell: bash
+
+    - name: Wait for stack
+      if: inputs.build-only != 'true'
+      run: |
+        for i in $(seq 1 120); do
+          code="$(curl --max-time 5 -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/ || true)"
+          if [ "$code" = "200" ]; then
+            break
+          fi
+          sleep 5
+        done
+        test "$(curl --max-time 5 -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/)" = "200"
+        test "$(curl --max-time 5 -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/api/user/me)" = "401"
+        test "$(curl --max-time 5 -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/admin/api/db/companies)" = "401"
+      shell: bash
