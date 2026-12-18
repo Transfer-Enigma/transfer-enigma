@@ -112,8 +112,10 @@ function updateServiceChecked(val: boolean, serviceIndex: number, routeIndex: nu
 // re-sort reused component instances for different routes.
 function routeKey(route: RouteExtendedDescriptor): string {
     const descriptor = route[0];
-    const segments = descriptor[0].map((segment) => {
+    const segments = descriptor[0].map((segment, segmentIndex) => {
         const base = [
+            segmentIndex,
+            segment.id ?? "",
             segment.company,
             segment.type,
             segment.startPointName,
