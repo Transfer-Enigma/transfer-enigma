@@ -1,5 +1,6 @@
 from functools import cache
 from pathlib import Path
+from typing import Any
 
 from pydantic import Field
 from pydantic_settings import BaseSettings
@@ -65,7 +66,7 @@ class Settings(BaseSettings):
     DEFAULT_POINTS_WS: str
     DEFAULT_SERVICES_WS: str
     DEFAULT_SYNONYMS_WS: str | None = None
-    GOOGLE_SERVICE_ACCOUNT_RESOURCE_NAME: str = "google_service_account.json"
+    GOOGLE_SERVICE_ACCOUNT_JSON: dict[str, Any] | None = None
     DEFAULT_UPLOADER_FIELDS_CONFIG_RESOURCE_NAME: str = "uploader_fields_config.json"
 
     # RESOURCES

@@ -9,6 +9,11 @@ point/service sheets), `detail/uploader.py` (ORM creation:
 `detail/helpers.py` (date/number helpers), `errors_parser.py` (warning
 rendering).
 
+Google Sheets access authenticates with the service account JSON from
+`GOOGLE_SERVICE_ACCOUNT_JSON` (single-line JSON in the environment). Missing
+credentials make the Sheets import fail with 503; XLSX upload does not need
+them.
+
 ## Date normalization (single point)
 
 `format_date()` in `detail/helpers.py` normalizes the validity start/end

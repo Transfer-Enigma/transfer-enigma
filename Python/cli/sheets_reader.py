@@ -15,17 +15,18 @@ def _open_sheet():
         raise click.ClickException(
             "GSHEETS_URL is not set.\n"
             "Set it via env var or in a .env file:\n"
-            "  export GSHEETS_URL='https://docs.google.com/spreadsheets/d/...'\n"
-            "  export GOOGLE_SERVICE_ACCOUNT_PATH='/path/to/service_account.json'"
+            "  export GSHEETS_URL='https://docs.google.com/spreadsheets/d/...'"
         )
 
-    sa_path = settings.GOOGLE_SERVICE_ACCOUNT_PATH
-    if sa_path:
-        gc = gspread.service_account(filename=sa_path)
-    else:
-        gc = gspread.service_account()
+    credentials = settings.GOOGLE_SERVICE_ACCOUNT_JSON
+    if not credentials:
+        raise click.ClickException(
+            "GOOGLE_SERVICE_ACCOUNT_JSON is not set.\n"
+            "Set the service account JSON in the environment or .env.cli:\n"
+            "  export GOOGLE_SERVICE_ACCOUNT_JSON='{\"type\":\"service_account\",...}'"
+        )
 
-    return gc.open_by_url(gs_url)
+    return gspread.service_account_from_dict(credentials).open_by_url(gs_url)
 
 
 def _ws(worksheet_name):
