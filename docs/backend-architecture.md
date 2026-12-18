@@ -9,14 +9,16 @@ modules are imported as top-level `shared.*`, `entrypoints.*`, `services.*`,
 
 ## Entrypoints
 
-Three FastAPI services plus a one-shot initializer. Ports are internal to the
-Docker network (see the infrastructure doc for exposure).
+Four FastAPI services plus a one-shot initializer. Ports are internal to the
+Docker network (see the infrastructure doc for exposure); the VK bot is
+reachable only through the reverse proxy callback route.
 
 | Service | Module | Port | Responsibility |
 |---|---|---|---|
 | auth | `entrypoints.auth.main:app` | 8081 | login, token refresh, logout, current user |
 | user | `entrypoints.user.main:app` | 8080 | route calculator API (routes, points, rates, demo) |
 | admin | `entrypoints.admin.main:app` | 8082 | data management: imports, CRUD, demo guests, cache policies |
+| vk_bot | `entrypoints.vk_bot.main:app` | 8090 | VK Callback API webhook: dialogue-driven calculation, per-user letter profits |
 | initializer | `entrypoints.initializer.main` | one-shot | seeds settings and cache policies, then exits |
 
 Router auto-discovery: any module under an entrypoint's `api/` exposing
