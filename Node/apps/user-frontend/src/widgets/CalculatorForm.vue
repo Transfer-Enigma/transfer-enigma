@@ -17,6 +17,8 @@ const containerWeightModel = defineModel<number>("containerWeight");
 const headTruckModel = defineModel<boolean>("headTruck", { required: false, default: false });
 const tailTruckModel = defineModel<boolean>("tailTruck", { required: false, default: false });
 const viaAlternativePortsModel = defineModel<boolean>("viaAlternativePorts", { required: false, default: false });
+const containerRentalModel = defineModel<boolean>("containerRental", { required: false, default: false });
+const rentalUsageDaysModel = defineModel<number | undefined>("rentalUsageDays", { required: false, default: undefined });
 const cargoCodesModel = defineModel<string>("cargoCodes", { required: false, default: "" });
 const sanctionsModeModel = defineModel<string>("sanctionsMode", { required: false, default: "by_code" });
 
@@ -31,6 +33,7 @@ const containerTypeSelectId = useId();
 const containerWeightInputId = useId();
 const cargoCodesInputId = useId();
 const sanctionsModeSelectId = useId();
+const rentalUsageDaysInputId = useId();
 
 const departureInputText = ref<string>("");
 const destinationInputText = ref<string>("");
@@ -482,6 +485,30 @@ onMounted(async () => {
                 <small v-if="cargoCheck.assumption_value !== null" class="text-muted">
                     Допущение: цена ниже порога {{ cargoCheck.assumption_value }} {{ cargoCheck.assumption_currency }}
                 </small>
+            </div>
+        </div>
+
+        <div class="mb-3">
+            <div class="form-check">
+                <input
+                    class="form-check-input"
+                    type="checkbox"
+                    id="containerRentalCheck"
+                    v-model="containerRentalModel"
+                />
+                <label class="form-check-label" for="containerRentalCheck">Нужна аренда контейнера (SOC)</label>
+            </div>
+            <div v-if="containerRentalModel" class="mt-2">
+                <label :for="rentalUsageDaysInputId" class="form-label">Срок использования контейнера, дней</label>
+                <input
+                    type="number"
+                    class="form-control"
+                    :id="rentalUsageDaysInputId"
+                    v-model="rentalUsageDaysModel"
+                    min="0"
+                    step="1"
+                    placeholder="Не указывать"
+                />
             </div>
         </div>
 
