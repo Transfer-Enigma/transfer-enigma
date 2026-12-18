@@ -81,7 +81,9 @@ up to six letters/digits, e.g. `20DC`, `20HC` or `45RF`; size-only values
 `20`/`40` are not accepted) and a cargo weight.
 Containers whose size matches and whose weight range contains
 the weight are candidates. Prices are looked up per container; a route
-without a price for the requested container is not returned.
+without a price for the requested container still returns, with an
+empty price list on the segment — the UI marks it as having no base
+price instead of hiding it.
 
 For any request, containers of the requested size with any type
 suffix are candidates, so a route priced only for another same-size
@@ -123,8 +125,7 @@ Service price states are distinct and never collapsed into each other:
 - an explicit `0` is a real zero price and stays on the route;
 - a missing price or currency stays unknown (`None`) — no value is
   invented at load time or on the card, and the service is not added
-  to the total (marking totals with unknown services as incomplete
-  is the next PR in the stack);
+  to the total;
 - a service included in the main tariff (`included`, from FESCO
   `InclMainServicePrice`) is shown but never charged again.
 
