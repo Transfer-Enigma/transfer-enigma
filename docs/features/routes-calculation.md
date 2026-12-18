@@ -101,6 +101,22 @@ closing bucket wins, so a bucketed service such as guard is charged
 once. A service in roubles carries the same `conversation_percents` as
 its leg.
 
+### Service analogues
+
+When a service price is unknown, the calculator may fill it from an
+analogous route already in the loaded tables (internal source only,
+never for FESCO). A candidate must match the minimal conditions: the
+same leg (segment type and start/end points — the terminal is part of
+the point), the same service, the same container binding (general or
+the exact container), a validity period containing the dispatch date,
+the same currency when the target currency is known, and the same VAT
+treatment (`vat_included`, `None` included). Among candidates the
+freshest period wins. The filled price joins the total but is marked
+`estimated` with the source segment and a label; it is never persisted
+and never overwrites a confirmed price, so estimates cannot chain.
+Switching the service off removes the estimate from the total, and an
+estimated price keeps the route out of the `complete` group.
+
 ## Deduplication and expired routes
 
 - The same route can be produced many times (price x service combinations);

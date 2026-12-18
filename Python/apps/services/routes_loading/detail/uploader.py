@@ -150,6 +150,19 @@ async def load_containers(db_session, containers: list[ContainerRawType]) -> Con
     return models
 
 
+def _parse_vat_included(value) -> bool | None:
+    if value is None or isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return bool(value)
+    text = str(value).strip().lower()
+    if text in ("1", "true", "yes", "да", "вкл"):
+        return True
+    if text in ("0", "false", "no", "нет", "выкл"):
+        return False
+    return None
+
+
 def create_route_service(
     route: RouteModel,
     services: ServicesStore,
@@ -172,12 +185,16 @@ def create_route_service(
     currency = str(currency).strip().upper() if currency else None
     price = float(price) if price not in (None, "") else None
 
+    vat_column = getattr(fc, f"{service_column_name}_vat", "") or ""
+    vat_value = nan_to_none_mapper(row[vat_column]) if vat_column and vat_column in row else None
+
     return ServicePriceModel(
         route=route,
         service=service,
         container=container,
         currency=currency,
         price=price,
+        vat_included=_parse_vat_included(vat_value),
     )
 
 

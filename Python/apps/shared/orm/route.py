@@ -6,7 +6,7 @@ from shared.orm.company import CompanyModel
 from shared.orm.container import ContainerModel
 from shared.orm.point import PointModel
 from shared.orm.service import ServiceModel
-from sqlalchemy import DateTime, Enum, Float, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, Enum, Float, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 
@@ -137,6 +137,7 @@ class ServicePriceModel(Base):
 
     currency: Mapped[str | None] = mapped_column(String(10), nullable=True)
     price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    vat_included: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
 
     route: Mapped[RouteModel] = relationship(back_populates="services")
     service: Mapped[ServiceModel] = relationship()

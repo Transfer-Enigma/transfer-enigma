@@ -77,6 +77,17 @@ class UploaderFieldsConfig(BaseModel):
     prr: str
     prr_currency: str
 
+    exp_vat: str = ""
+    de_creditation_vat: str = ""
+    dthc_vat: str = ""
+    docs_vat: str = ""
+    release_vat: str = ""
+    tao_vat: str = ""
+    prr_vat: str = ""
+    guard20_24_vat: str = ""
+    guard20_28_vat: str = ""
+    guard40_vat: str = ""
+
     services: set[str] = {
         "exp",
         "de_creditation",

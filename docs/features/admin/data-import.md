@@ -42,6 +42,14 @@ Currency codes are stored UPPERCASE; the loader normalizes at write time
   dropping the service.
 - Drop-off currency is hardcoded `USD` (never read from the sheet).
 
+## Service VAT flags
+
+Service price columns may carry an optional `<service>_vat` companion
+in the fields config (`1`/`да` = VAT included, `0`/`нет` = not
+included, absent column or value = unknown). The flag is stored on
+`service_prices.vat_included` and only gates analogue estimation (see
+the route-calculation doc); it does not change any price.
+
 ## 40DC prices
 
 Routes sheets may carry optional 40DC price columns (`sea_40dc`,

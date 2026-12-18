@@ -21,6 +21,9 @@ class PriceItem(BaseModel):
 
 class ServiceItem(BaseModel):
     segment_id: int | str
+    service_id: int | None = None
+    container_id: int | None = None
+    vat_included: bool | None = None
     name: str
     description: str
     hint: str | None = None
@@ -30,6 +33,9 @@ class ServiceItem(BaseModel):
     mandatory: bool = False
     included: bool = False
     conversation_percents: float = 0.0
+    estimated: bool = False
+    estimate_source_segment_id: int | None = None
+    estimate_source_label: str | None = None
 
 
 class DropItem(BaseModel):
