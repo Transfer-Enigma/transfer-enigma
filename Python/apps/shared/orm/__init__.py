@@ -22,6 +22,7 @@ from .route import (
 )
 from .service import ServiceModel
 from .setting import SettingModel, SettingType
+from .vk_bot_user import VkBotUserModel
 
 __all__ = [
     "AlternativePortModel",
@@ -50,4 +51,5 @@ __all__ = [
     "ServicePriceModel",
     "SettingModel",
     "SettingType",
+    "VkBotUserModel",
 ]
