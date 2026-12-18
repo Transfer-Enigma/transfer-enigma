@@ -1,0 +1,33 @@
+name: ssh-rollback
+description: "Roll back production via SSH, to the pre-deploy state recorded on the server unless a tag is given"
+
+inputs:
+  host:
+    description: "Deploy server address"
+    required: true
+  username:
+    description: "Deploy server username"
+    required: true
+  key:
+    description: "Deploy server SSH private key"
+    required: true
+  project-dir:
+    description: "Project directory on the deploy server"
+    required: true
+  target-tag:
+    description: "Tag to roll back to (empty = previous tag from the server deploy state)"
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Roll back via SSH
+      uses: appleboy/ssh-action@v1
+      with:
+        host: ${{ inputs.host }}
+        username: ${{ inputs.username }}
+        key: ${{ inputs.key }}
+        script: |
+          cd "${{ inputs.project-dir }}" || exit 1
+          ./scripts/prod-rollback.sh ${{ inputs.target-tag }}
