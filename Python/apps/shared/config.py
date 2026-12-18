@@ -66,7 +66,6 @@ class Settings(BaseSettings):
     DEFAULT_SERVICES_WS: str
     DEFAULT_SYNONYMS_WS: str | None = None
     GOOGLE_SERVICE_ACCOUNT_RESOURCE_NAME: str = "google_service_account.json"
-    DEFAULT_UPLOADER_FIELDS_CONFIG_RESOURCE_NAME: str = "uploader_fields_config.json"
 
     # RESOURCES
     RESOURCES_BASE_PATH: Path | None = None
