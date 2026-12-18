@@ -167,6 +167,100 @@ export function revalidateRoutes(resort: boolean = true) {
 
 export const clearRoutes = () => useRoutes().setRoutes();
 
+export function describeMissing(item: string): string {
+    if (item === "base_price")
+        return "нет базовой цены";
+    if (item === "alternative_transfer")
+        return "нет цены трансфера до запрошенного порта";
+    if (item.startsWith("estimate:"))
+        return `оценка по аналогичному маршруту: ${item.slice("estimate:".length)}`;
+    if (item.startsWith("service:"))
+        return `нет цены услуги: ${item.slice("service:".length)}`;
+    return item;
+}
+
+function csvCell(value: string | number): string {
+    const text = String(value);
+    return `"${text.replaceAll('"', '""')}"`;
+}
+
+function formatPriceDescriptor(price: PriceDescriptor): string {
+    return Array.isArray(price) ? `${price[0]}-${price[1]}` : String(price);
+}
+
+function segmentLegText(segment: IMultiPriceSegment | ISinglePriceSegment): string {
+    const single = segment as ISinglePriceSegment;
+    if (single.price !== undefined)
+        return `${segment.type} ${segment.company ?? ""} ${segment.startPointName} -> ${segment.endPointName}: ${single.price} ${single.currency}`;
+
+    const multi = segment as IMultiPriceSegment;
+    const prices = multi.prices
+        .map((price) => `${price.container.name}: ${price.value} ${price.currency}`)
+        .join(", ");
+    return `${segment.type} ${segment.company ?? ""} ${segment.startPointName} -> ${segment.endPointName}: ${prices || "нет цены"}`;
+}
+
+export function buildRoutesCsv(routes: RouteExtendedDescriptor[]): string {
+    const header = [
+        "Номер",
+        "Маршрут",
+        "Плечи",
+        "Drop-off",
+        "Услуги",
+        "Итого в валюте запроса",
+        "Итого с конвертацией",
+        "Полнота",
+        "Чего не хватает",
+        "Выбран в КП",
+        "Может быть неактуален",
+    ];
+
+    const rows = routes.map((route, index) => {
+        const descriptor = route[0];
+        const routeText = descriptor[0]
+            .map((segment) => `${segment.startPointName} -> ${segment.endPointName}`)
+            .join(" / ");
+        const legsText = descriptor[0].map(segmentLegText).join("; ");
+        const dropText = descriptor[1] ? `${descriptor[1].price} ${descriptor[1].currency}` : "включён";
+        const servicesText = descriptor[3]
+            .filter((service) => service.checked)
+            .map((service) => (service.estimated ? `${service.name} (оценка)` : service.name))
+            .join(", ");
+        const completeness = route[1][3] === "complete"
+            ? "Полный"
+            : route[1][3] === "incomplete"
+                ? "Неполный"
+                : "Нет базовой цены";
+        const missingText = (route[1][4] ?? []).map(describeMissing).join("; ");
+
+        return [
+            index + 1,
+            routeText,
+            legsText,
+            dropText,
+            servicesText,
+            formatPriceDescriptor(route[1][0]),
+            formatPriceDescriptor(route[1][1]),
+            completeness,
+            missingText,
+            route[1][2] ? "да" : "нет",
+            descriptor[2] ? "да" : "нет",
+        ];
+    });
+
+    return [header, ...rows].map((row) => row.map(csvCell).join(";")).join("\r\n");
+}
+
+export function downloadRoutesCsv(routes: RouteExtendedDescriptor[]): void {
+    const blob = new Blob(["\ufeff", buildRoutesCsv(routes)], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "routes.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+}
+
 const completenessRank: Record<RouteCompleteness, number> = {
     complete: 0,
     incomplete: 1,

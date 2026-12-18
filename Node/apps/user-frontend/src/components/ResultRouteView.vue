@@ -8,6 +8,7 @@ import type {
 import MultiPriceSegment from "@/components/routes/MultiPriceSegment.vue";
 import SinglePriceSegment from "@/components/routes/SinglePriceSegment.vue";
 import PriceWithCurrency from "@/components/PriceWithCurrency.vue";
+import { describeMissing } from "@/services/calculator";
 
 import { useRates } from "@/stores/rates";
 import { computed, inject, nextTick, ref, watch } from "vue";
@@ -38,15 +39,7 @@ const isDemoModeActive: Ref<boolean> = inject("isDemoModeActive") || ref(false);
 const routeSelected = ref<boolean>(props.route[1][2]);
 
 const missingLabels = computed((): string[] =>
-    (props.route[1][4] ?? []).map((item) => {
-        if (item === "base_price")
-            return "нет базовой цены";
-        if (item.startsWith("estimate:"))
-            return `оценка по аналогичному маршруту: ${item.slice("estimate:".length)}`;
-        if (item === "alternative_transfer")
-            return "нет цены трансфера до запрошенного порта";
-        return `нет цены услуги: ${item.slice("service:".length)}`;
-    })
+    (props.route[1][4] ?? []).map(describeMissing)
 );
 
 let quiteSelect: boolean = false;
