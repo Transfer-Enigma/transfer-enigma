@@ -54,8 +54,7 @@ export function convertToCurrentRate(value: number, fromCurrency: string, percen
 
     const result = value / currentRateValue * fromRate;
 
-    percents = isConversationNeeded(fromCurrency) ? percents ?? 0 : 0;
-    const resultWithConv = result * (1 + percents / 100);
+    const resultWithConv = result * (1 + (percents ?? 0) / 100);
 
     return [result, resultWithConv];
 }
