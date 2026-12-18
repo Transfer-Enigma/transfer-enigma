@@ -1,5 +1,6 @@
 from shared.database import Base
 
+from .alternative_port import AlternativePortModel
 from .cache_policy import CachePolicyModel
 from .company import CompanyModel
 from .container import ContainerModel, ContainerType
@@ -21,6 +22,7 @@ from .service import ServiceModel
 from .setting import SettingModel, SettingType
 
 __all__ = [
+    "AlternativePortModel",
     "Base",
     "CachePolicyModel",
     "CompanyModel",
