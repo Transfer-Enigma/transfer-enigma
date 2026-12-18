@@ -21,6 +21,32 @@ export const API_ENDPOINTS = {
         ROOT: "/admin/api/db/point-synonyms",
         byId: (id: number) => `/admin/api/db/point-synonyms/${id}`,
     },
+    ALT_PORTS: {
+        ROOT: "/admin/api/db/alternative-ports",
+        byId: (id: number) => `/admin/api/db/alternative-ports/${id}`,
+    },
+    CARGO_SANCTIONS: {
+        ROOT: "/admin/api/db/cargo-sanctions",
+        byId: (id: number) => `/admin/api/db/cargo-sanctions/${id}`,
+    },
+    CARGO_GUARDS: {
+        ROOT: "/admin/api/db/cargo-guards",
+        byId: (id: number) => `/admin/api/db/cargo-guards/${id}`,
+    },
+    CARGO_MAPPINGS: {
+        ROOT: "/admin/api/db/cargo-code-mappings",
+        byId: (id: number) => `/admin/api/db/cargo-code-mappings/${id}`,
+    },
+    RENTAL_RATES: {
+        ROOT: "/admin/api/db/rental-rates",
+        byId: (id: number) => `/admin/api/db/rental-rates/${id}`,
+    },
+    POINTS: {
+        ROOT: "/admin/api/db/points",
+    },
+    CONTAINERS: {
+        ROOT: "/admin/api/db/containers",
+    },
     CACHE_POLICIES: {
         ROOT: "/admin/api/cache/policies",
         byId: (id: number) => `/admin/api/cache/policies/${id}`,
