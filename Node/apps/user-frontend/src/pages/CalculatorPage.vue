@@ -34,6 +34,8 @@ interface Props {
     viaAlternativePorts?: boolean;
     cargoCodes?: string[];
     sanctionsMode?: string;
+    containerRental?: boolean;
+    rentalUsageDays?: number;
 }
 
 const props = defineProps<Props>();
@@ -75,6 +77,8 @@ const containerWeightModel = ref<number>();
 const headTruckModel = ref<boolean>(false);
 const tailTruckModel = ref<boolean>(false);
 const viaAlternativePortsModel = ref<boolean>(false);
+const containerRentalModel = ref<boolean>(false);
+const rentalUsageDaysModel = ref<number | undefined>(undefined);
 const cargoCodesTextModel = ref<string>("");
 const sanctionsModeModel = ref<SanctionsMode>("by_code");
 const cargoCheck = ref<ICargoCheckResult | null>(null);
@@ -102,6 +106,8 @@ if (props.tailTruck !== undefined) tailTruckModel.value = props.tailTruck;
 if (props.viaAlternativePorts !== undefined) viaAlternativePortsModel.value = props.viaAlternativePorts;
 if (props.cargoCodes !== undefined) cargoCodesTextModel.value = props.cargoCodes.join(", ");
 if (props.sanctionsMode !== undefined) sanctionsModeModel.value = props.sanctionsMode as SanctionsMode;
+if (props.containerRental !== undefined) containerRentalModel.value = props.containerRental;
+if (props.rentalUsageDays !== undefined) rentalUsageDaysModel.value = props.rentalUsageDays;
 
 async function refreshCargoCheck(): Promise<string[]> {
     const codes = parseCargoCodes(cargoCodesTextModel.value);
@@ -150,6 +156,8 @@ async function calculate(pushURL: boolean = true) {
                 viaAlternativePorts: viaAlternativePortsModel.value,
                 cargoCodes,
                 sanctionsMode: sanctionsModeModel.value,
+                containerRental: containerRentalModel.value,
+                rentalUsageDays: rentalUsageDaysModel.value ?? null,
             }),
         });
 
@@ -164,6 +172,8 @@ async function calculate(pushURL: boolean = true) {
         viaAlternativePorts: viaAlternativePortsModel.value,
         cargoCodes,
         sanctionsMode: sanctionsModeModel.value,
+        containerRental: containerRentalModel.value,
+        rentalUsageDays: rentalUsageDaysModel.value ?? null,
     });
 
     loading.value = false;
@@ -179,6 +189,8 @@ function reset() {
     headTruckModel.value = false;
     tailTruckModel.value = false;
     viaAlternativePortsModel.value = false;
+    containerRentalModel.value = false;
+    rentalUsageDaysModel.value = undefined;
     cargoCodesTextModel.value = "";
     sanctionsModeModel.value = "by_code";
     cargoCheck.value = null;
@@ -233,6 +245,8 @@ onMounted(() => {
                 v-model:via-alternative-ports="viaAlternativePortsModel"
                 v-model:cargo-codes="cargoCodesTextModel"
                 v-model:sanctions-mode="sanctionsModeModel"
+                v-model:container-rental="containerRentalModel"
+                v-model:rental-usage-days="rentalUsageDaysModel"
                 :cargo-check="cargoCheck"
                 @calculate="calculate"
                 @reset="reset"

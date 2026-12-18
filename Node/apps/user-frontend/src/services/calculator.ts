@@ -30,6 +30,8 @@ export const serializeCalculatorQueryParams = (payload: ICalculatorPayloadWithCu
     viaAlternativePorts: payload.viaAlternativePorts ? "1" : undefined,
     cargoCodes: payload.cargoCodes?.length ? payload.cargoCodes.join(",") : undefined,
     sanctionsMode: payload.sanctionsMode && payload.sanctionsMode !== "by_code" ? payload.sanctionsMode : undefined,
+    rental: payload.containerRental ? "1" : undefined,
+    rentalDays: payload.rentalUsageDays !== null && payload.rentalUsageDays !== undefined ? String(payload.rentalUsageDays) : undefined,
 });
 
 export function deserializeCalculatorQueryParams(query: Record<string, unknown>) {
@@ -64,6 +66,10 @@ export function deserializeCalculatorQueryParams(query: Record<string, unknown>)
     if (query.cargoCodes) params.cargoCodes = String(query.cargoCodes).split(",");
 
     if (query.sanctionsMode) params.sanctionsMode = query.sanctionsMode;
+
+    if (query.rental) params.containerRental = true;
+
+    if (query.rentalDays) params.rentalUsageDays = Number(query.rentalDays);
 
     return params;
 }
@@ -123,6 +129,8 @@ export async function updateRoutesSSE(payload: ICalculatorPayload) {
             viaAlternativePorts: payload.viaAlternativePorts ?? false,
             cargoCodes: payload.cargoCodes ?? [],
             sanctionsMode: payload.sanctionsMode ?? "by_code",
+            containerRental: payload.containerRental ?? false,
+            rentalUsageDays: payload.rentalUsageDays ?? null,
         })) {
             if (event.type === "route") {
                 collected.push(event.route);

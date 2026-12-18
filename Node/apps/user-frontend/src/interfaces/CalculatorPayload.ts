@@ -14,6 +14,8 @@ export interface ICalculatorReadyToSendPayload {
     viaAlternativePorts?: boolean;
     cargoCodes?: string[];
     sanctionsMode?: string;
+    containerRental?: boolean;
+    rentalUsageDays?: number | null;
 }
 
 export interface ICalculatorPayload {
@@ -27,6 +29,8 @@ export interface ICalculatorPayload {
     viaAlternativePorts?: boolean;
     cargoCodes?: string[];
     sanctionsMode?: string;
+    containerRental?: boolean;
+    rentalUsageDays?: number | null;
 }
 
 export interface ICalculatorPayloadWithCurrency extends ICalculatorPayload {
