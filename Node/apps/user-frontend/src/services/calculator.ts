@@ -28,6 +28,8 @@ export const serializeCalculatorQueryParams = (payload: ICalculatorPayloadWithCu
     headTruck: payload.headTruck ? "1" : undefined,
     tailTruck: payload.tailTruck ? "1" : undefined,
     viaAlternativePorts: payload.viaAlternativePorts ? "1" : undefined,
+    cargoCodes: payload.cargoCodes?.length ? payload.cargoCodes.join(",") : undefined,
+    sanctionsMode: payload.sanctionsMode && payload.sanctionsMode !== "by_code" ? payload.sanctionsMode : undefined,
 });
 
 export function deserializeCalculatorQueryParams(query: Record<string, unknown>) {
@@ -58,6 +60,10 @@ export function deserializeCalculatorQueryParams(query: Record<string, unknown>)
     if (query.tailTruck) params.tailTruck = true;
 
     if (query.viaAlternativePorts) params.viaAlternativePorts = true;
+
+    if (query.cargoCodes) params.cargoCodes = String(query.cargoCodes).split(",");
+
+    if (query.sanctionsMode) params.sanctionsMode = query.sanctionsMode;
 
     return params;
 }
@@ -115,6 +121,8 @@ export async function updateRoutesSSE(payload: ICalculatorPayload) {
             headTruck: payload.headTruck,
             tailTruck: payload.tailTruck,
             viaAlternativePorts: payload.viaAlternativePorts ?? false,
+            cargoCodes: payload.cargoCodes ?? [],
+            sanctionsMode: payload.sanctionsMode ?? "by_code",
         })) {
             if (event.type === "route") {
                 collected.push(event.route);

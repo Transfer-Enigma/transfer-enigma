@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import type { ICargoCheckResult } from "@/interfaces/Cargo";
 import type { IPoint, IdIsExternal } from "@/interfaces/Point";
+import { guardBadge, sanctionsBadge } from "@/services/cargo";
 import PointsSelect from "@/widgets/PointsSelect.vue";
 
 import { getDepartures, getDestinations, getTruckDepartures, getTruckDestinations } from "@/api_helpers/points";
@@ -15,12 +17,20 @@ const containerWeightModel = defineModel<number>("containerWeight");
 const headTruckModel = defineModel<boolean>("headTruck", { required: false, default: false });
 const tailTruckModel = defineModel<boolean>("tailTruck", { required: false, default: false });
 const viaAlternativePortsModel = defineModel<boolean>("viaAlternativePorts", { required: false, default: false });
+const cargoCodesModel = defineModel<string>("cargoCodes", { required: false, default: "" });
+const sanctionsModeModel = defineModel<string>("sanctionsMode", { required: false, default: "by_code" });
+
+defineProps<{
+    cargoCheck?: ICargoCheckResult | null;
+}>();
 
 const emit = defineEmits(["calculate", "reset"]);
 
 const dateInputId = useId();
 const containerTypeSelectId = useId();
 const containerWeightInputId = useId();
+const cargoCodesInputId = useId();
+const sanctionsModeSelectId = useId();
 
 const departureInputText = ref<string>("");
 const destinationInputText = ref<string>("");
@@ -443,6 +453,35 @@ onMounted(async () => {
                     placeholder="Введите вес груза"
                     required
                 />
+            </div>
+        </div>
+
+        <div class="mb-3">
+            <label :for="cargoCodesInputId" class="form-label">Коды груза (ТН ВЭД)</label>
+            <input
+                type="text"
+                class="form-control"
+                :id="cargoCodesInputId"
+                v-model="cargoCodesModel"
+                placeholder="8504, 2701"
+            />
+            <label :for="sanctionsModeSelectId" class="form-label mt-2">Проверка по санкциям</label>
+            <select
+                class="form-select"
+                :id="sanctionsModeSelectId"
+                v-model="sanctionsModeModel"
+            >
+                <option value="by_code">По коду</option>
+                <option value="sanctioned">Санкционный (вручную)</option>
+                <option value="not_sanctioned">Несанкционный (вручную)</option>
+                <option value="all">Все (без проверки)</option>
+            </select>
+            <div v-if="cargoCheck" class="mt-2 d-flex flex-wrap gap-2 align-items-center">
+                <span class="badge" :class="sanctionsBadge(cargoCheck).className">{{ sanctionsBadge(cargoCheck).text }}</span>
+                <span class="badge" :class="guardBadge(cargoCheck).className">{{ guardBadge(cargoCheck).text }}</span>
+                <small v-if="cargoCheck.assumption_value !== null" class="text-muted">
+                    Допущение: цена ниже порога {{ cargoCheck.assumption_value }} {{ cargoCheck.assumption_currency }}
+                </small>
             </div>
         </div>
 
