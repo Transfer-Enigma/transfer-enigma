@@ -82,13 +82,13 @@ def test_search_container_ids_edge():
         ContainerItem(id=4, size=40, weight_from=28001, weight_to=50000, name="40DC", type=ContainerType.DC),
     ]
 
-    assert search_container_ids(containers, weight=0, size=20) == [1]
-    assert search_container_ids(containers, weight=28000, size=20) == [1]
-    assert search_container_ids(containers, weight=28001, size=20) == [2]
-    assert search_container_ids(containers, weight=50000, size=40) == [4]
-    assert search_container_ids(containers, weight=50001, size=40) == []
-    assert search_container_ids(containers, weight=20000, size=30) == []
-    assert search_container_ids(containers, weight=-1, size=20) == []
+    assert search_container_ids(containers, weight=0, container_type="20DC") == [1]
+    assert search_container_ids(containers, weight=28000, container_type="20DC") == [1]
+    assert search_container_ids(containers, weight=28001, container_type="20DC") == [2]
+    assert search_container_ids(containers, weight=50000, container_type="40DC") == [4]
+    assert search_container_ids(containers, weight=50001, container_type="40DC") == []
+    assert search_container_ids(containers, weight=20000, container_type="30DC") == []
+    assert search_container_ids(containers, weight=-1, container_type="20DC") == []
 
 
 def test_search_container_ids():
@@ -98,10 +98,10 @@ def test_search_container_ids():
         ContainerItem(id=3, size=40, weight_from=0, weight_to=28000, name="40DC", type=ContainerType.DC),
     ]
 
-    assert search_container_ids(containers, weight=20000, size=20) == [1]
-    assert search_container_ids(containers, weight=30000, size=20) == [2]
-    assert search_container_ids(containers, weight=20000, size=40) == [3]
-    assert search_container_ids(containers, weight=100000, size=20) == []
+    assert search_container_ids(containers, weight=20000, container_type="20DC") == [1]
+    assert search_container_ids(containers, weight=30000, container_type="20DC") == [2]
+    assert search_container_ids(containers, weight=20000, container_type="40DC") == [3]
+    assert search_container_ids(containers, weight=100000, container_type="20DC") == []
 
 
 @pytest.mark.asyncio
@@ -282,7 +282,8 @@ async def test_find_all_paths_no_matching_container(sqlite_db: Database):
         )
 
     routes = list(result)
-    assert len(routes) == 0
+    assert len(routes) == 1
+    assert routes[0].segments[0].prices == []
 
 
 @pytest.mark.asyncio
