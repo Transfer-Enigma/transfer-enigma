@@ -5,7 +5,6 @@ import gspread
 import pandas
 from gspread_dataframe import get_as_dataframe
 from shared.database import settings
-from shared.resources import Resources
 
 
 class DataDownloader(Protocol):
@@ -15,9 +14,10 @@ class DataDownloader(Protocol):
 
 class GspreadDownloader:
     def __init__(self, gsheets_url: str):
-        self.sources_gs = gspread.service_account(
-            filename=Resources.get(settings.GOOGLE_SERVICE_ACCOUNT_RESOURCE_NAME, scope="backend_admin").path,
-        ).open_by_url(gsheets_url)
+        credentials = settings.GOOGLE_SERVICE_ACCOUNT_JSON
+        if not credentials:
+            raise RuntimeError("GOOGLE_SERVICE_ACCOUNT_JSON is not set")
+        self.sources_gs = gspread.service_account_from_dict(credentials).open_by_url(gsheets_url)
 
     def download_data(self, ws_name: str):
         return get_as_dataframe(

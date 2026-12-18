@@ -100,7 +100,6 @@ CLI auth (credentials from the root `.env`; there is no `.env.cli`):
 cd Python && set -a && . ../.env && set +a \
   && export ADMIN_USER="$ADMIN_LOGIN" ADMIN_PASSWORD \
      GSHEETS_URL="$DEFAULT_GSHEETS_URL" \
-     GOOGLE_SERVICE_ACCOUNT_PATH="../resources/backend_admin/google_service_account.json" \
      AUTH_API_URL="http://127.0.0.1:8090/api/user" \
   && .venv/bin/python -m cli login        # token -> ~/.opencode-token
 ```
