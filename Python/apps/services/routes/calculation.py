@@ -9,6 +9,7 @@ from data.internal import aggregators
 from entrypoints.user.schemas.errors import RouteError
 from entrypoints.user.schemas.form_requests import CalculateFormRequest
 from entrypoints.user.schemas.routes import NormalizedRoutes
+from services.routes.analogues import apply_service_estimates
 from shared.models.container_designation import parse_container_designation
 from shared.models.route_entities import RouteResult
 
@@ -298,6 +299,7 @@ async def _get_routes(
     *,
     head_truck: bool = False,
     tail_truck: bool = False,
+    with_estimates: bool = False,
 ) -> Iterable[RouteResult]:
     containers = await modul.get_containers(date, departure, destination)
     container_ids = modul.search_container_ids(
@@ -313,7 +315,10 @@ async def _get_routes(
         head_truck=head_truck,
         tail_truck=tail_truck,
     ))
-    return prefer_requested_container_prices(routes, container_type)
+    routes = prefer_requested_container_prices(routes, container_type)
+    if with_estimates:
+        await apply_service_estimates(routes, date)
+    return routes
 
 
 def _build_calculation_coros(request: CalculateFormRequest):
@@ -330,6 +335,7 @@ def _build_calculation_coros(request: CalculateFormRequest):
             request.containerType,
             head_truck=head_truck,
             tail_truck=tail_truck,
+            with_estimates=True,
         )
         for destination_id in request.destinationInternalIds
         for departure_id in request.departureInternalIds
