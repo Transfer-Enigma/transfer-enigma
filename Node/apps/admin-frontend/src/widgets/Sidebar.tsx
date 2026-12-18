@@ -1,4 +1,3 @@
-import logo from "@/resources/images/logo.png";
 import menuIcon from "@/resources/images/menu-icon.svg";
 import closeIcon from "@/resources/images/close-icon.svg";
 import "rsuite/Button/styles/index.css";
@@ -33,8 +32,6 @@ export default function Sidebar() {
             <div id="navToggler" onClick={ () => setShow(!show) }>
                 <img src={ show ? closeIcon : menuIcon } width="30" alt="Toggle Sidebar" />
             </div>
-
-            <div className="logo-wrapper"><img src={ logo } alt="Логотип" className="logo" /></div>
 
             <div className="mobile-space"></div>
 
