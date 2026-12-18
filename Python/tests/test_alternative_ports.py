@@ -1,10 +1,11 @@
 import datetime
 from unittest.mock import patch
 
+from fastapi import HTTPException
+
 import pytest
 from entrypoints.admin.schemas.data_browser import AlternativePortCreate
 from entrypoints.user.schemas.form_requests import CalculateFormRequest
-from fastapi import HTTPException
 from services.crud.alternative_ports import crud_alternative_ports
 from services.routes.calculation import calculate_routes
 from shared.database import Database

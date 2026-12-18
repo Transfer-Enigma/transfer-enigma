@@ -101,6 +101,12 @@ def _build_calculation_coros(
             for alternative_id in (alternative_map or {}).get(destination_id, [])
         )
 
+    internal_pairs: list[tuple[int, bool, bool]] = []
+    for destination_id, is_alternative in destinations:
+        internal_pairs.append((destination_id, is_alternative, False))
+        if tail_truck:
+            internal_pairs.append((destination_id, is_alternative, True))
+
     internal_coros = [
         _get_routes(
             aggregators,
@@ -110,11 +116,11 @@ def _build_calculation_coros(
             request.cargoWeight,
             request.containerType,
             head_truck=head_truck,
-            tail_truck=tail_truck,
+            tail_truck=use_tail_truck,
             with_estimates=True,
             via_alternative_port=is_alternative,
         )
-        for destination_id, is_alternative in destinations
+        for destination_id, is_alternative, use_tail_truck in internal_pairs
         for departure_id in request.departureInternalIds
     ]
     external_coros = [

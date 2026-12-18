@@ -1,6 +1,4 @@
 from fastapi import HTTPException
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from entrypoints.admin.schemas.data_browser import (
     AlternativePortCreate,
@@ -11,6 +9,8 @@ from entrypoints.admin.schemas.data_browser import (
 from services.crud.base import CRUDBase
 from shared.orm.alternative_port import AlternativePortModel
 from shared.orm.point import PointModel
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 _DUPLICATE_DETAIL = "Alternative port link already exists"
 
