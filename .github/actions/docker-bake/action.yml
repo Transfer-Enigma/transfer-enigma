@@ -10,6 +10,10 @@ inputs:
     description: "Push images to the registry (false = local build only)"
     required: false
     default: "true"
+  registry:
+    description: "Registry prefix for image names (namespace or host/namespace, matches DOCKER_REGISTRY in docker-bake.hcl)"
+    required: false
+    default: danielgreen1806
 
 runs:
   using: composite
@@ -21,6 +25,7 @@ runs:
       uses: docker/bake-action@v5
       env:
         TAG: ${{ inputs.primary-tag }}
+        DOCKER_REGISTRY: ${{ inputs.registry }}
       with:
         files: docker-bake.hcl
         push: ${{ inputs.push == 'true' }}

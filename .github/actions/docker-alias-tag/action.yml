@@ -9,7 +9,7 @@ inputs:
     description: "Additional tag to create (e.g. sha-<short> or latest-stable)"
     required: true
   registry-org:
-    description: "Docker Hub organization or user owning the images"
+    description: "Registry prefix owning the images (namespace or host/namespace, matches DOCKER_REGISTRY)"
     required: false
     default: danielgreen1806
   images:
