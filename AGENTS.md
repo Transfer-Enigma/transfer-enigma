@@ -84,6 +84,7 @@ briefly, no file names, identifiers in single quotes):
 | `CI:` | CI/CD workflow changes |
 | `Live Tests Data:` | `live-tests/data/` only |
 | `Live Tests API:` | `live-tests/api/` only |
+| `Live Tests UI:` | `live-tests/ui/` only |
 
 Backend prefixes denote the owning subsystem, not the file path:
 `Admin Backend:` covers `entrypoints/admin` and services used only by it

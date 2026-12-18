@@ -205,6 +205,7 @@ Module prefixes (canonical list):
 | `CI:` | CI/CD workflow changes |
 | `Live Tests Data:` | `live-tests/data/` only |
 | `Live Tests API:` | `live-tests/api/` only |
+| `Live Tests UI:` | `live-tests/ui/` only |
 
 Rules:
 

@@ -10,3 +10,6 @@ venv
 .python-version
 logs/
 live-tests/**/.pytest_cache/
+live-tests/ui/node_modules/
+live-tests/ui/test-results/
+live-tests/ui/playwright-report/
