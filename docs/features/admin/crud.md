@@ -21,6 +21,17 @@ normalize to UPPERCASE, see [`data-import.md`](./data-import.md)).
 Point-synonym rules are CRUD resources too (`/db/point-synonyms`); their
 validation specifics live in [`../point-synonyms.md`](../point-synonyms.md).
 
+Cargo reference lists are CRUD resources too: `/db/cargo-sanctions`
+(`code, sanctioned, price_threshold?, threshold_currency?, description?`),
+`/db/cargo-guards` (`code, guard_required, description?`) and
+`/db/cargo-code-mappings` (`code, name`). Codes are digit prefixes
+(leading zeros preserved); duplicate codes are rejected with 409.
+See the cargo section in [`../routes-calculation.md`](../routes-calculation.md).
+
+Alternative-port links are a CRUD resource too (`/db/alternative-ports`,
+fields `point_id, alternative_point_id`): both points must exist, a point
+cannot be its own alternative, and the pair is unique (409 on duplicates).
+
 ## Architecture
 
 - `api/data_browser.py`: thin route definitions only, delegates to the

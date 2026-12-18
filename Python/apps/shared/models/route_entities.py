@@ -21,6 +21,9 @@ class PriceItem(BaseModel):
 
 class ServiceItem(BaseModel):
     segment_id: int | str
+    service_id: int | None = None
+    container_id: int | None = None
+    vat_included: bool | None = None
     name: str
     description: str
     hint: str | None = None
@@ -28,6 +31,11 @@ class ServiceItem(BaseModel):
     price: float | None = None
     checked: bool = False
     mandatory: bool = False
+    included: bool = False
+    conversation_percents: float = 0.0
+    estimated: bool = False
+    estimate_source_segment_id: int | None = None
+    estimate_source_label: str | None = None
 
 
 class DropItem(BaseModel):
@@ -51,6 +59,8 @@ class RouteSegment(BaseModel):
     container_transfer_terms: str | None = None
     container_shipment_terms: str | None = None
     container_owner: str | None = None
+    container_substituted: bool = False
+    arrived_via_alternative_port: bool = False
     prices: list[PriceItem] = []
 
 

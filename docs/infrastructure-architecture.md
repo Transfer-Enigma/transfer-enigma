@@ -14,6 +14,7 @@ Production (`docker-compose.yml`) runs these services:
 | `auth` | auth API (`entrypoints.auth`, port 8081) | internal only |
 | `backadmin` | admin API (`entrypoints.admin`, port 8082) | internal only |
 | `initializer` | one-shot seeding, then exits | internal only |
+| `scheduler` | background jobs (`scheduler.main`): interval registry, daily rates refresh, runs logged in `job_logs` | internal only |
 | `database` | MariaDB | internal only (3306) |
 | `redis` | Valkey alpine | internal only (6379) |
 | `dbadmin` | phpMyAdmin | publishes `${ADMINER_PORT}` |

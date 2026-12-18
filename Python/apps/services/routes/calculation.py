@@ -8,6 +8,9 @@ from data.internal import aggregators
 from entrypoints.user.schemas.errors import RouteError
 from entrypoints.user.schemas.form_requests import CalculateFormRequest
 from entrypoints.user.schemas.routes import NormalizedRoutes
+from services.routes.alternatives import fetch_alternative_map
+from services.routes.analogues import apply_service_estimates
+from services.routes.cargo import apply_guard_to_routes, compute_cargo_check, find_guard_service_id
 from shared.models.route_entities import RouteResult
 
 logger = logging.getLogger(__name__)
@@ -24,16 +27,41 @@ def _strip_demo_fields(routes: NormalizedRoutes, excluded_fields: Iterable[str] 
                 setattr(segment, field, None)
 
 
+def prefer_requested_container_prices(routes: Iterable[RouteResult], container_type: str) -> None:
+    requested_size = int(container_type[:2])
+    requested_type = container_type[2:]
+    for route in routes:
+        for segment in route.segments:
+            if not segment.prices:
+                continue
+            exact = [
+                price
+                for price in segment.prices
+                if price.container is not None
+                and price.container.size == requested_size
+                and price.container.type.upper() == requested_type
+            ]
+            if exact:
+                segment.prices = exact
+            elif any(
+                price.container is not None and price.container.size == requested_size
+                for price in segment.prices
+            ):
+                segment.container_substituted = True
+
+
 async def _get_routes(
     modul,
     date: datetime.date,
     departure: str | int,
     destination: str | int,
     container_weight: float,
-    container_type: int,
+    container_type: str,
     *,
     head_truck: bool = False,
     tail_truck: bool = False,
+    with_estimates: bool = False,
+    via_alternative_port: bool = False,
 ) -> Iterable[RouteResult]:
     containers = await modul.get_containers(date, departure, destination)
     container_ids = modul.search_container_ids(
@@ -44,16 +72,41 @@ async def _get_routes(
     if not container_ids:
         logger.warning("No matching containers for %s-%s", departure, destination)
         return []
-    return await modul.find_all_paths(
+    routes = list(await modul.find_all_paths(
         date, departure, destination, container_ids,
         head_truck=head_truck,
         tail_truck=tail_truck,
-    )
+    ))
+    prefer_requested_container_prices(routes, container_type)
+    if via_alternative_port:
+        for route in routes:
+            if route.segments:
+                route.segments[-1].arrived_via_alternative_port = True
+    if with_estimates:
+        await apply_service_estimates(routes, date)
+    return routes
 
 
-def _build_calculation_coros(request: CalculateFormRequest):
+def _build_calculation_coros(
+    request: CalculateFormRequest,
+    alternative_map: dict[int, list[int]] | None = None,
+):
     head_truck = request.headTruck
     tail_truck = request.tailTruck
+
+    destinations: list[tuple[int, bool]] = []
+    for destination_id in request.destinationInternalIds:
+        destinations.append((destination_id, False))
+        destinations.extend(
+            (alternative_id, True)
+            for alternative_id in (alternative_map or {}).get(destination_id, [])
+        )
+
+    internal_pairs: list[tuple[int, bool, bool]] = []
+    for destination_id, is_alternative in destinations:
+        internal_pairs.append((destination_id, is_alternative, False))
+        if tail_truck:
+            internal_pairs.append((destination_id, is_alternative, True))
 
     internal_coros = [
         _get_routes(
@@ -64,9 +117,11 @@ def _build_calculation_coros(request: CalculateFormRequest):
             request.cargoWeight,
             request.containerType,
             head_truck=head_truck,
-            tail_truck=tail_truck,
+            tail_truck=use_tail_truck,
+            with_estimates=True,
+            via_alternative_port=is_alternative,
         )
-        for destination_id in request.destinationInternalIds
+        for destination_id, is_alternative, use_tail_truck in internal_pairs
         for departure_id in request.departureInternalIds
     ]
     external_coros = [
@@ -87,7 +142,12 @@ def _build_calculation_coros(request: CalculateFormRequest):
 
 
 async def calculate_routes(request: CalculateFormRequest) -> tuple[list[RouteResult], list[RouteError]]:
-    internal_coros, external_coros = _build_calculation_coros(request)
+    alternative_map = (
+        await fetch_alternative_map(request.destinationInternalIds)
+        if request.viaAlternativePorts
+        else {}
+    )
+    internal_coros, external_coros = _build_calculation_coros(request, alternative_map)
 
     logger.info(
         "Calculating routes: %d internal / %d external pairs",
@@ -119,12 +179,32 @@ async def calculate_routes(request: CalculateFormRequest) -> tuple[list[RouteRes
             if res:
                 routes.extend(res)
 
+    if request.cargoCodes:
+        cargo_check = await compute_cargo_check(request.cargoCodes, request.sanctionsMode)
+        guard_service_id = await find_guard_service_id() if cargo_check.guard_status == "required" else None
+        apply_guard_to_routes(routes, cargo_check, guard_service_id)
+
     logger.info("Result: %d routes, %d errors", len(routes), len(errors))
     return routes, errors
 
 
 async def calculate_routes_stream(request: CalculateFormRequest):
-    internal_coros, external_coros = _build_calculation_coros(request)
+    alternative_map = (
+        await fetch_alternative_map(request.destinationInternalIds)
+        if request.viaAlternativePorts
+        else {}
+    )
+    internal_coros, external_coros = _build_calculation_coros(request, alternative_map)
+    cargo_check = (
+        await compute_cargo_check(request.cargoCodes, request.sanctionsMode)
+        if request.cargoCodes
+        else None
+    )
+    guard_service_id = (
+        await find_guard_service_id()
+        if cargo_check is not None and cargo_check.guard_status == "required"
+        else None
+    )
     source_map = ("internal", "external")
 
     async def _run_tagged(is_external: bool, coro):
@@ -152,4 +232,6 @@ async def calculate_routes_stream(request: CalculateFormRequest):
             )
         elif result:
             for route in list(result):
+                if cargo_check is not None:
+                    apply_guard_to_routes([route], cargo_check, guard_service_id)
                 yield route

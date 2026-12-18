@@ -46,15 +46,16 @@ async def _fetch_containers(date: datetime.date, departure_id: str, destination_
     return transform_containers(data_to.get("data"))
 
 
-def search_container_ids(containers: list, weight: int, container_type: int):
-    needle = []
+def search_container_ids(containers: list, weight: int, container_type: str):
+    size = int(container_type[:2])
+    requested_type = container_type[2:]
+    candidates = [
+        container
+        for container in containers
+        if container.size == size
+        and (not container.weight_to or container.weight_from <= weight <= container.weight_to)
+    ]
 
-    for container in containers:
-        if container.size == container_type:
-            if container.weight_to:
-                if container.weight_from <= weight <= container.weight_to:
-                    needle.append(container.id)
-            else:
-                needle.append(container.id)
-
-    return needle
+    exact = [c for c in candidates if c.type == requested_type]
+    pool = exact or ([c for c in candidates if c.type == "HC"] if container_type == "40DC" else [])
+    return [c.id for c in pool]
