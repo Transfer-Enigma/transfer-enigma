@@ -1,0 +1,28 @@
+name: python-pre-commit
+description: "Run pre-commit checks for the Python part via uv (assumes the repo is already checked out)"
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.14"
+
+    - name: Setup uv
+      uses: astral-sh/setup-uv@v6
+      with:
+        enable-cache: true
+        cache-dependency-path: Python/uv.lock
+
+    - name: Restore pre-commit cache
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/pre-commit
+        key: pre-commit-${{ hashFiles('.pre-commit-config.yaml', 'Python/uv.lock') }}
+        restore-keys: |
+          pre-commit-
+
+    - name: Run pre-commit
+      shell: bash
+      run: uv run --frozen --directory Python --group dev pre-commit run --all-files

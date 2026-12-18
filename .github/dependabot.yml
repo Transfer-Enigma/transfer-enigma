@@ -1,5 +1,24 @@
 version: 2
 updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:30"
+      timezone: "Europe/Moscow"
+    open-pull-requests-limit: 3
+    labels: ["dependencies", "infra"]
+    commit-message:
+      prefix: "CI"
+    cooldown:
+      default-days: 3
+    groups:
+      minor-patch:
+        update-types: ["minor", "patch"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: "uv"
     directory: "/Python"
     schedule:

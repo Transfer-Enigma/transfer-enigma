@@ -1,0 +1,55 @@
+name: call-rollback
+
+# Roll back production. With no target tag the server pre-deploy state
+# (.deploy-state, written by prod-update.sh) decides the target; an explicit
+# tag rolls back to that version instead. Arbitrary version moves in either
+# direction also go through call-deploy with an explicit tag.
+
+on:
+  workflow_call:
+    inputs:
+      target_tag:
+        description: "Tag to roll back to (empty = previous deployed tag)"
+        required: false
+        type: string
+        default: ""
+  workflow_dispatch:
+    inputs:
+      target_tag:
+        description: "Tag to roll back to (empty = previous deployed tag)"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 20
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Validate deploy configuration
+        uses: ./.github/actions/deploy-validate
+        with:
+          server-addr: ${{ secrets.SERVER_ADDR }}
+          server-user: ${{ secrets.SERVER_USER }}
+          server-ssh-key: ${{ secrets.SERVER_SSH_KEY }}
+          project-dir: ${{ secrets.PROJECT_DIR }}
+          docker-tag: ${{ inputs.target_tag }}
+
+      - name: Roll back production
+        uses: ./.github/actions/ssh-rollback
+        with:
+          host: ${{ secrets.SERVER_ADDR }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          project-dir: ${{ secrets.PROJECT_DIR }}
+          target-tag: ${{ inputs.target_tag }}

@@ -1,0 +1,145 @@
+name: call-deploy
+
+# Deploy an existing tagged release to production. The tag must already
+# exist both in git (created by the GitHub release) and in the registry.
+# On deploy failure the rollback job restores the pre-deploy state recorded
+# on the server; the promote job moves latest/latest-stable only after a
+# successful deploy (prod-update.sh smoke-verifies the result server-side).
+
+on:
+  workflow_call:
+    inputs:
+      docker_tag:
+        description: "Docker image and git tag to deploy (required)"
+        required: true
+        type: string
+      promote_aliases:
+        description: "Move latest and latest-stable to this tag after a successful deploy"
+        required: false
+        type: boolean
+        default: false
+      release_tag:
+        description: "GitHub release tag to draft back if the deploy fails (empty = skip)"
+        required: false
+        type: string
+        default: ""
+  workflow_dispatch:
+    inputs:
+      docker_tag:
+        description: "Docker image and git tag to deploy (required)"
+        required: true
+        type: string
+      promote_aliases:
+        description: "Move latest and latest-stable to this tag after a successful deploy"
+        required: false
+        type: boolean
+        default: false
+      release_tag:
+        description: "GitHub release tag to draft back if the deploy fails (empty = skip)"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 20
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Validate deploy configuration
+        uses: ./.github/actions/deploy-validate
+        with:
+          server-addr: ${{ secrets.SERVER_ADDR }}
+          server-user: ${{ secrets.SERVER_USER }}
+          server-ssh-key: ${{ secrets.SERVER_SSH_KEY }}
+          project-dir: ${{ secrets.PROJECT_DIR }}
+          docker-tag: ${{ inputs.docker_tag }}
+
+      - name: Deploy to production
+        uses: ./.github/actions/ssh-deploy
+        with:
+          host: ${{ secrets.SERVER_ADDR }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          project-dir: ${{ secrets.PROJECT_DIR }}
+          docker-tag: ${{ inputs.docker_tag }}
+
+  rollback:
+    name: Roll back failed deploy
+    needs: deploy
+    if: ${{ failure() && needs.deploy.result == 'failure' }}
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 20
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Validate deploy configuration
+        uses: ./.github/actions/deploy-validate
+        with:
+          server-addr: ${{ secrets.SERVER_ADDR }}
+          server-user: ${{ secrets.SERVER_USER }}
+          server-ssh-key: ${{ secrets.SERVER_SSH_KEY }}
+          project-dir: ${{ secrets.PROJECT_DIR }}
+
+      - name: Roll back to pre-deploy state
+        uses: ./.github/actions/ssh-rollback
+        with:
+          host: ${{ secrets.SERVER_ADDR }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          project-dir: ${{ secrets.PROJECT_DIR }}
+
+      - name: Draft the failed release back (best effort)
+        if: ${{ inputs.release_tag != '' }}
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft
+          echo "::notice::Release $RELEASE_TAG drafted back after the failed deploy. Re-publishing it re-runs the pipeline."
+
+  promote:
+    name: Promote latest aliases
+    needs: deploy
+    if: ${{ inputs.promote_aliases && needs.deploy.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Login to Docker Hub
+        uses: ./.github/actions/docker-login
+        with:
+          username: ${{ secrets.DOCKERHUB_USER }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Alias latest-stable
+        uses: ./.github/actions/docker-alias-tag
+        with:
+          primary-tag: ${{ inputs.docker_tag }}
+          alias-tag: latest-stable
+
+      - name: Alias latest
+        uses: ./.github/actions/docker-alias-tag
+        with:
+          primary-tag: ${{ inputs.docker_tag }}
+          alias-tag: latest
