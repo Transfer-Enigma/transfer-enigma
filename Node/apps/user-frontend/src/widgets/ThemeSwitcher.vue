@@ -21,6 +21,8 @@ const themeModel = defineModel<Theme>({ default: Theme.DARK });
     --switch-bg: #e2e8f0;
 
     position: fixed;
+    top: 4.25rem;
+    left: 0.75rem;
     display: flex;
     justify-content: center;
     gap: 0.5rem;
