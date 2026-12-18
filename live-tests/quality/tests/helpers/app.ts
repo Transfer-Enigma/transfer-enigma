@@ -9,7 +9,7 @@ export async function loginAdminUi(page: Page): Promise<void> {
     await page.locator('input[name="password"]').fill(adminCredentials.password);
     await page.getByRole("button", { name: "Войти" }).click();
     await expect(page).toHaveURL(/\/admin\/dashboard$/);
-    await expect(page.getByRole("link", { name: "Панель инструментов" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Обзор" })).toBeVisible();
 }
 
 export async function openPointDropdownOption(page: Page, label: string, search: string, optionText: string) {
