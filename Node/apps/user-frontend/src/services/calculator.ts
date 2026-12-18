@@ -44,7 +44,10 @@ export function deserializeCalculatorQueryParams(query: Record<string, unknown>)
             params.destinationIds = deserializeIds(query.destinationIds as string);
     }
 
-    if (query.type) params.containerType = query.type;
+    if (query.type) {
+        const legacyTypes: Record<string, string> = { "20": "20DC", "40": "40HC" };
+        params.containerType = legacyTypes[query.type as string] ?? query.type;
+    }
 
     if (query.weight) params.containerWeight = Number(query.weight);
 
