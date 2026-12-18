@@ -3,9 +3,17 @@ name: call-checks
 # Shared quality gates (lint + tests) for release pipelines.
 # Runs unconditionally: a release pipeline must gate on the tagged code,
 # path filters only apply to pull-request workflows (run-*).
+# The optional ref input pins every checkout to one commit (e.g. the
+# version-bump commit created by pipe-create-release); empty = default ref.
 
 on:
   workflow_call:
+    inputs:
+      ref:
+        description: "Git ref to check out (empty = the triggering ref)"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -17,6 +25,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Run pre-commit checks
         uses: ./.github/actions/python-pre-commit
@@ -27,6 +37,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Lint user frontend
         uses: ./.github/actions/lint-frontend
@@ -40,6 +52,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Lint admin frontend
         uses: ./.github/actions/lint-frontend
@@ -52,6 +66,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Build and run Python tests
         uses: ./.github/actions/python-tests-docker
