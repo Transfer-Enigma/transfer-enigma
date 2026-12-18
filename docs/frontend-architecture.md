@@ -54,6 +54,7 @@ Rules:
 | `DataImport` | import routes from Google Sheets / XLSX: see [`features/admin/data-import.md`](./features/admin/data-import.md) |
 | `DemoGuests` | CRUD for demo guests (UID + profit overrides) |
 | `PointSynonyms` | CRUD for point synonym rules: see [`features/point-synonyms.md`](./features/point-synonyms.md) |
+| `ReferenceTables` | CRUD for calculation reference data: alternative-port links, cargo sanctions/guards/code mappings and SOC rental rates (see [`features/routes-calculation.md`](./features/routes-calculation.md)) |
 | `Settings` | settings CRUD |
 | `CachePolicies` | cache policy management: see [`features/caching.md`](./features/caching.md) |
 
