@@ -43,22 +43,6 @@
   }
 }
 
-.logo-wrapper {
-  width: auto;
-  height: auto;
-  background: white;
-
-  @media (max-width: variables.$mobile_max_width) {
-    display: none;
-  }
-}
-
-.logo {
-  width: 100%;
-  height: auto;
-  object-fit: contain;
-}
-
 .nav-btn {
   all: unset;
   display: block;
