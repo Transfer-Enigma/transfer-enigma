@@ -158,7 +158,8 @@ A commit made on a red suite is not a working commit (Section 2).
   `test`; a plain `docker compose up` does not start the test runner). On
   Termux, where Docker cannot run, use `make -C termux test` instead.
 - Live tests live in `live-tests/` and run against a started stack; they are
-  separate from `make test` (see [`live-testing.md`](./live-testing.md)).
+  separate from `make test` and run in CI for non-draft pull requests (see
+  [`live-testing.md`](./live-testing.md)).
 - The test database is SQLite in memory (`sqlite+aiosqlite`). Tables are
   created via `Base.metadata.create_all()`, never via Alembic migrations
   (migrations contain MySQL-specific code).

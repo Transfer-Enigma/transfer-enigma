@@ -1,0 +1,170 @@
+name: project-live-tests
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+concurrency:
+  group: live-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  live-tests:
+    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    name: "Run live API, UI and quality tests"
+    timeout-minutes: 60
+    env:
+      LIVE_BASE_URL: http://127.0.0.1:8090
+      ADMIN_LOGIN: admin
+      ADMIN_PASSWORD: admin
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build stack images
+        uses: docker/bake-action@v5
+        env:
+          TAG: latest-stable
+        with:
+          files: docker-bake.hcl
+          load: true
+          set: |
+            *.cache-to=type=gha,mode=max
+            *.cache-from=type=gha
+
+      - name: Prepare stack configuration
+        run: |
+          mkdir -p cert logs resources config/database/backups config/database/mariadb-data config/redis/data
+          openssl req -x509 -nodes -newkey rsa:2048 -days 1 \
+            -keyout cert/server.key -out cert/server.crt -subj "/CN=localhost"
+          cp cert/server.crt cert/ca.crt
+          cat > .env <<'EOF'
+          DOCKER_PROD_IMAGES_TAG=latest-stable
+          ENVIRONMENT=dev
+          DISABLE_ADMIN_AUTH_CHECK=false
+          DISABLE_USER_AUTH_CHECK=false
+          LOG_LEVEL=INFO
+          DB_USER=live
+          DB_PASS=live
+          DB_NAME=live
+          DB_HOST=database
+          DB_PORT=3306
+          DB_SCHEME=mysql+aiomysql
+          DB_COLLATE=utf8mb4_unicode_ci
+          DB_LOG_LEVEL=WARNING
+          DB_LOG_OUTPUT=both
+          ADMIN_LOGIN=admin
+          ADMIN_PASSWORD=admin
+          JWT_ALGORITHM=HS256
+          AUTHJWT_SECRET_KEY=live-tests-secret-key
+          ACCESS_TOKEN_EXPIRE_MINUTES=30
+          REFRESH_TOKEN_EXPIRE_MINUTES=4320
+          APP_PORT=8090
+          APP_SSL_PORT=8443
+          ADMINER_PORT=8091
+          ADMIN_FRONT_PORT=3000
+          FRONTEND_PORT=5173
+          FESCO_API_KEY=
+          REDIS_HOST=redis
+          REDIS_PORT=6379
+          REDIS_DB=0
+          DEFAULT_GSHEETS_URL=http://127.0.0.1:1/unused
+          DEFAULT_SEA_ROUTES_WS=SEA
+          DEFAULT_RAIL_ROUTES_WS=RAIL
+          DEFAULT_TRUCK_ROUTES_WS=TRUCK
+          DEFAULT_DROPP_ROUTES_WS=DROPP
+          DEFAULT_POINTS_WS=POINTS
+          DEFAULT_SERVICES_WS=SERVICES
+          DEFAULT_SYNONYMS_WS=SYNONYMS
+          CACHE_POLICIES_REFRESH_INTERVAL_SECONDS=10
+          EOF
+
+      - name: Run database migrations
+        run: docker compose -f docker-compose.migrate.yml run --rm dbmigrator upgrade head
+
+      - name: Start stack
+        run: docker compose up -d
+
+      - name: Wait for stack
+        run: |
+          for i in $(seq 1 120); do
+            code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/ || true)"
+            if [ "$code" = "200" ]; then
+              break
+            fi
+            sleep 5
+          done
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/)" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/api/user/me)" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/admin/api/db/companies)" = "401"
+
+      - name: Run API live tests
+        id: api
+        continue-on-error: true
+        working-directory: live-tests/api
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          pytest
+
+      - name: Run UI live tests
+        id: ui
+        continue-on-error: true
+        working-directory: live-tests/ui
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+          npm test
+
+      - name: Install OpenCode CLI
+        run: npm install -g opencode-ai
+
+      - name: Run quality live tests
+        id: quality
+        continue-on-error: true
+        working-directory: live-tests/quality
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+          npm test
+
+      - name: Upload quality report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-quality-report
+          path: live-tests/quality/report/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Check live test results
+        if: always()
+        run: |
+          if [ "${{ steps.api.outcome }}" != "success" ] || [ "${{ steps.ui.outcome }}" != "success" ] || [ "${{ steps.quality.outcome }}" != "success" ]; then
+            echo "One or more live test stages failed: api=${{ steps.api.outcome }}, ui=${{ steps.ui.outcome }}, quality=${{ steps.quality.outcome }}"
+            exit 1
+          fi
+
+      - name: Show stack logs on failure
+        if: failure()
+        run: docker compose logs --tail=200
+
+      - name: Stop stack
+        if: always()
+        run: docker compose down -v

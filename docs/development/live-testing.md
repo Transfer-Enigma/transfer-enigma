@@ -117,3 +117,21 @@ npm test
 
 The OpenCode CLI must be installed and available in `PATH`. The report is
 regenerated on every run under `report/` (git-ignored).
+
+## CI
+
+`.github/workflows/project-live-tests.yml` runs all three stages in one job
+for pull requests that are not drafts (and on manual dispatch). Draft pull
+requests skip the job. The workflow builds the stack images tagged
+`latest-stable`, prepares a `.env` and self-signed nginx certificates, runs
+migrations, starts the stack and waits for `http://127.0.0.1:8090/` and the
+API entrypoints.
+
+The API, UI and quality stages run independently, so a failure in one stage
+does not stop the remaining stages. The quality `report/` directory
+(`report.csv` plus `screenshots/`) is uploaded as the
+`live-quality-report` artifact with `if: always()`. The job fails if any of
+the three stages fails; the quality stage itself is blocking only on
+`ERROR`/`CRITICAL` rows in its report. In CI the OpenCode CLI is installed
+with `npm install -g opencode-ai`; the default free vision model needs no
+auth.
