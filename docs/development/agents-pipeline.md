@@ -206,6 +206,7 @@ Module prefixes (canonical list):
 | `Live Tests Data:` | `live-tests/data/` only |
 | `Live Tests API:` | `live-tests/api/` only |
 | `Live Tests UI:` | `live-tests/ui/` only |
+| `Live Tests Quality:` | `live-tests/quality/` only |
 
 Rules:
 

@@ -93,3 +93,56 @@ Tests seed their own unique data via the admin API and clean it up after
 each test. Tests that create records through the UI remove them through
 the UI in the same scenario.
 
+## `live-tests/quality`
+
+Standalone Node project using Playwright with TypeScript. It independently
+navigates the admin, user and demo pages, captures a screenshot for every
+step into `report/screenshots/` and assesses each screenshot with a free
+OpenCode vision model invoked through the OpenCode CLI (no auth required).
+Results are written to `report/report.csv`.
+
+### Report format
+
+`report/report.csv` has the columns
+`step,screenshot,result,comment`. `screenshot` is relative to `report/`.
+`result` is strictly one of `GOOD`, `NORMAL`, `WARNING`, `ERROR`,
+`CRITICAL`; `comment` is optional.
+
+The quality gate is blocking only when the report contains `ERROR` or
+`CRITICAL` rows. A visual judge failure (CLI missing, timeout, unparsable
+answer) is recorded as `WARNING` with an explanatory comment and does not
+block by itself; functional step failures are recorded as `ERROR`.
+Before judging, each candidate model passes a one-time image probe: a
+generated image with a random two-digit code the model must read back
+within 30 seconds (checked by the harness, not self-reported); a model
+that fails or hangs is skipped for the whole run. If the probe image
+itself cannot be generated, models are used without probing. Screenshots are then
+judged sequentially with a shared 120-second budget per screenshot across
+fallback models. The last model that answered a screenshot is preferred
+on the next run (persisted in `report/judge-state.json`, restored from
+cache in CI). Per-call durations and failures are logged to
+`report/judge.log`.
+
+### Environment
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `LIVE_BASE_URL` | `http://127.0.0.1:8090` | Base URL of the started stack |
+| `ADMIN_LOGIN` | `admin` | Admin login used for UI authentication |
+| `ADMIN_PASSWORD` | `admin` | Admin password used for UI authentication |
+| `LIVE_VISUAL_MODEL` | unset | Optional first visual judge model; otherwise the last working model (or `opencode/muse-ember-1.1-free`), then mimo, nemotron and deepseek free VL models |
+| `OPENCODE_BIN` | `opencode` | Path to the OpenCode CLI binary |
+| `LIVE_CHROMIUM_PATH` | unset | System Chromium executable (Termux headless runs) |
+
+### Running
+
+```bash
+cd live-tests/quality
+npm install
+npx playwright install chromium
+npm test
+```
+
+The OpenCode CLI must be installed and available in `PATH`. The report is
+regenerated on every run under `report/` (git-ignored).
+
