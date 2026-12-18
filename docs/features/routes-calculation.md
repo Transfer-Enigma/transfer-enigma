@@ -189,6 +189,16 @@ where a truck tariff to that city exists. With `tailTruck` off,
 behaviour is unchanged (no truck leg). Head truck keeps its previous
 single-variant behaviour.
 
+## Result export
+
+From the results screen, signed-in users can export the shown options
+as CSV (one row per option: route, legs with prices, selected
+services, drop-off, both totals, completeness group and what is
+missing) and save the selected routes as PDF through the print
+stylesheet (unselected routes and unchecked services are omitted,
+service details are expanded). Demo mode shows neither button, as
+before.
+
 ## Feature flags
 
 DB-backed settings in group `feature-flag`, read in `find_all_paths()` via
