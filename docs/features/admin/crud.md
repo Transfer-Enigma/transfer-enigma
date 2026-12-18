@@ -21,6 +21,10 @@ normalize to UPPERCASE, see [`data-import.md`](./data-import.md)).
 Point-synonym rules are CRUD resources too (`/db/point-synonyms`); their
 validation specifics live in [`../point-synonyms.md`](../point-synonyms.md).
 
+Alternative-port links are a CRUD resource too (`/db/alternative-ports`,
+fields `point_id, alternative_point_id`): both points must exist, a point
+cannot be its own alternative, and the pair is unique (409 on duplicates).
+
 ## Architecture
 
 - `api/data_browser.py`: thin route definitions only, delegates to the
