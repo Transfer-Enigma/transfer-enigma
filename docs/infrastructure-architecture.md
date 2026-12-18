@@ -109,6 +109,20 @@ the moving `latest`/`latest-stable` aliases are promoted only after a
 successful deploy, and prereleases never move them. The same pipe can be
 dispatched manually against an existing tag (rebuild, optional deploy).
 
+For the common case, `pipe-create-release` does the whole flow from one
+dispatch (bump type patch/minor/major): it bumps the version files
+(`pyproject.toml`, `uv.lock`, both `package.json` files and their lockfiles,
+via `scripts/bump_version.py`) on a `release/vX.Y.Z` branch, runs the checks
+and the build on that branch, opens a pull request and squash-merges it,
+then creates and publishes the GitHub release (notes are auto-generated and
+can be edited afterwards) and deploys it. This needs squash merging enabled
+in the repo settings and the GitHub Actions actor allowed to merge to
+master (ruleset bypass, or a PAT secret instead of `GITHUB_TOKEN`); the
+checks inside the pipe, not PR status checks, are the merge gate because
+token-created PRs do not trigger workflows. Re-running after a failure is
+safe: an open bump PR is reused, and a bump already merged is detected on
+master and skipped.
+
 The server never creates git tags: `scripts/prod-update.sh` only checks out
 an existing tag, records the previous tag in `.deploy-state`, pulls images,
 runs migrations to the image head (upgrading or downgrading, verified
