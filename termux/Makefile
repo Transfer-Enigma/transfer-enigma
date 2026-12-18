@@ -2,7 +2,7 @@
 #
 # Invoked from the repository root as `make -C termux <target> [ARGS=...]`,
 # or directly from this directory as `make <target>`.
-# Docs: termux/README.md, termux/AGENTS.md.
+# Docs: docs/termux/guide.md, docs/termux/workarounds.md.
 
 ARGS = $(filter-out $@,$(MAKECMDGOALS))
 
