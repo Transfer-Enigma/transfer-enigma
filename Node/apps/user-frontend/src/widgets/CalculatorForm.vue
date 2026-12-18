@@ -416,15 +416,6 @@ onMounted(async () => {
                 />
                 <label class="form-check-label" for="toDoorCheck">До двери</label>
             </div>
-            <div class="form-check">
-                <input
-                    class="form-check-input"
-                    type="checkbox"
-                    id="viaAlternativePortsCheck"
-                    v-model="viaAlternativePortsModel"
-                />
-                <label class="form-check-label" for="viaAlternativePortsCheck">Поиск через альтернативные порты</label>
-            </div>
         </div>
 
         <div class="mb-3">
@@ -458,6 +449,19 @@ onMounted(async () => {
                 />
             </div>
         </div>
+
+        <details class="mb-3">
+            <summary class="form-label">Дополнительные условия</summary>
+
+            <div class="form-check mb-3">
+                <input
+                    class="form-check-input"
+                    type="checkbox"
+                    id="viaAlternativePortsCheck"
+                    v-model="viaAlternativePortsModel"
+                />
+                <label class="form-check-label" for="viaAlternativePortsCheck">Поиск через альтернативные порты</label>
+            </div>
 
         <div class="mb-3">
             <label :for="cargoCodesInputId" class="form-label">Коды груза (ТН ВЭД)</label>
@@ -511,6 +515,8 @@ onMounted(async () => {
                 />
             </div>
         </div>
+
+        </details>
 
         <p></p>
         <hr />
