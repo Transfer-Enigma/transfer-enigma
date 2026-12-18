@@ -71,7 +71,9 @@ The user picks a container type (`20DC`, `40DC`, `40HC`; legacy size-only
 values `20`/`40` normalize to `20DC`/`40HC`) and a cargo weight.
 Containers whose size and type match and whose weight range contains
 the weight are candidates. Prices are looked up per container; a route
-without a price for the requested container is not returned.
+without a price for the requested container still returns, with an
+empty price list on the segment — the UI marks it as having no base
+price instead of hiding it.
 
 For a `40DC` request with no direct DC candidate, HC containers are
 used as a fallback. When a route carries both exact-type and fallback

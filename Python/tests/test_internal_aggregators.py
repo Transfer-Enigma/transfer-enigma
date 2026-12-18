@@ -282,7 +282,8 @@ async def test_find_all_paths_no_matching_container(sqlite_db: Database):
         )
 
     routes = list(result)
-    assert len(routes) == 0
+    assert len(routes) == 1
+    assert routes[0].segments[0].prices == []
 
 
 @pytest.mark.asyncio
