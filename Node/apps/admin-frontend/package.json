@@ -21,6 +21,7 @@
     "start": "vite --host 0.0.0.0",
     "build": "vite build",
     "lint": "tsc --noEmit && eslint . --ext .js,.jsx,.ts,.tsx",
+    "lint-ci": "tsc --noEmit && eslint . --ext .js,.jsx,.ts,.tsx",
     "lint:fix": "eslint . --ext .js,.jsx,.ts,.tsx --fix",
     "dev": "vite"
   },
