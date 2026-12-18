@@ -28,6 +28,13 @@ Cargo reference lists are CRUD resources too: `/db/cargo-sanctions`
 (leading zeros preserved); duplicate codes are rejected with 409.
 See the cargo section in [`../routes-calculation.md`](../routes-calculation.md).
 
+SOC rental rates are a CRUD resource too (`/db/rental-rates`):
+`pickup_point_id, return_point_id, container_id, price?, currency?,
+conversation_percents?, deposit_value?, deposit_currency?, free_days?,
+daily_rate?, daily_currency?, effective_from, effective_to`. Both
+points and the container must exist, the validity range must be
+ordered, and the match tuple is unique (409 on duplicates).
+
 Alternative-port links are a CRUD resource too (`/db/alternative-ports`,
 fields `point_id, alternative_point_id`): both points must exist, a point
 cannot be its own alternative, and the pair is unique (409 on duplicates).

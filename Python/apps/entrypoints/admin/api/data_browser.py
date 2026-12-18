@@ -38,6 +38,10 @@ from entrypoints.admin.schemas.data_browser import (
     PointSynonymPatch,
     PointSynonymResponse,
     PointSynonymUpdate,
+    RentalRateCreate,
+    RentalRatePatch,
+    RentalRateResponse,
+    RentalRateUpdate,
     RouteSegmentCreate,
     RouteSegmentListResponse,
     RouteSegmentPatch,
@@ -57,6 +61,7 @@ from services.crud.containers import crud_containers
 from services.crud.drop_off import crud_drop_off
 from services.crud.point_synonyms import crud_point_synonyms
 from services.crud.points import crud_points
+from services.crud.rental_rates import crud_rental_rates
 from services.crud.route_segments import crud_route_segments
 from services.crud.services import crud_services
 from services.crud.settings import crud_settings
@@ -517,6 +522,70 @@ async def delete_cargo_code_mapping(
 ):
     async with db.session_context() as session:
         await crud_cargo_code_mappings.delete(session, cargo_code_mapping_id)
+
+
+# ─── Rental rates ─────────────────────────────────────────────────────────────
+
+
+@router.get("/rental-rates", response_model=list[RentalRateResponse])
+async def list_rental_rates(
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        return await crud_rental_rates.list(session)
+
+
+@router.get("/rental-rates/{rental_rate_id}", response_model=RentalRateResponse)
+async def get_rental_rate(
+    rental_rate_id: int,
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        return await crud_rental_rates.get(session, rental_rate_id)
+
+
+@router.post("/rental-rates", response_model=RentalRateResponse, status_code=201)
+async def create_rental_rate(
+    payload: RentalRateCreate,
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        return await crud_rental_rates.create(session, payload)
+
+
+@router.put("/rental-rates/{rental_rate_id}", response_model=RentalRateResponse)
+async def update_rental_rate(
+    rental_rate_id: int,
+    payload: RentalRateUpdate,
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        return await crud_rental_rates.update(session, rental_rate_id, payload)
+
+
+@router.patch("/rental-rates/{rental_rate_id}", response_model=RentalRateResponse)
+async def patch_rental_rate(
+    rental_rate_id: int,
+    payload: RentalRatePatch,
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        return await crud_rental_rates.patch(session, rental_rate_id, payload)
+
+
+@router.delete("/rental-rates/{rental_rate_id}", status_code=204)
+async def delete_rental_rate(
+    rental_rate_id: int,
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        await crud_rental_rates.delete(session, rental_rate_id)
 
 
 # ─── Containers ────────────────────────────────────────────────────────────────

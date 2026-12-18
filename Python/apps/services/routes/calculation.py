@@ -11,6 +11,7 @@ from entrypoints.user.schemas.routes import NormalizedRoutes
 from services.routes.alternatives import fetch_alternative_map
 from services.routes.analogues import apply_service_estimates
 from services.routes.cargo import apply_guard_to_routes, compute_cargo_check, find_guard_service_id
+from services.routes.rental import apply_soc_rental
 from shared.models.route_entities import RouteResult
 
 logger = logging.getLogger(__name__)
@@ -62,6 +63,8 @@ async def _get_routes(
     tail_truck: bool = False,
     with_estimates: bool = False,
     via_alternative_port: bool = False,
+    with_rental: bool = False,
+    rental_usage_days: int | None = None,
 ) -> Iterable[RouteResult]:
     containers = await modul.get_containers(date, departure, destination)
     container_ids = modul.search_container_ids(
@@ -84,6 +87,8 @@ async def _get_routes(
                 route.segments[-1].arrived_via_alternative_port = True
     if with_estimates:
         await apply_service_estimates(routes, date)
+    if with_rental and isinstance(departure, int):
+        await apply_soc_rental(routes, date, container_ids, departure, rental_usage_days)
     return routes
 
 
@@ -120,6 +125,8 @@ def _build_calculation_coros(
             tail_truck=use_tail_truck,
             with_estimates=True,
             via_alternative_port=is_alternative,
+            with_rental=request.containerRental,
+            rental_usage_days=request.rentalUsageDays,
         )
         for destination_id, is_alternative, use_tail_truck in internal_pairs
         for departure_id in request.departureInternalIds

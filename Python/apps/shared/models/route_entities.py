@@ -36,6 +36,12 @@ class ServiceItem(BaseModel):
     estimated: bool = False
     estimate_source_segment_id: int | None = None
     estimate_source_label: str | None = None
+    is_rental: bool = False
+    deposit_value: float | None = None
+    deposit_currency: str | None = None
+    rental_default_conversion: bool = False
+    rental_pickup_mismatch: bool = False
+    rental_pickup_name: str | None = None
 
 
 class DropItem(BaseModel):

@@ -229,6 +229,24 @@ Disagreeing codes, or no guard data at all, yield
 returns the same computation for the form display without calculating
 routes.
 
+## SOC container rental
+
+With `containerRental` enabled, internal routes that carry a sea leg
+(direct SEA or SEA+RAIL) or a direct international RAIL leg (start and
+end countries differ) get one synthetic rental charge; domestic rail
+never gets one automatically. The rate is matched from
+`rental_rates` (admin CRUD `/db/rental-rates`) by the actual pickup
+point (sea departure, else the rail start), the return point (embedded
+drop-off point, else the last core segment end), the container used by
+the route and a validity period containing the dispatch date; the
+freshest period wins. The deposit is shown separately and never joins
+the total. With `rentalUsageDays` given, days beyond `free_days` add
+the daily rate as its own line (unknown when the row lacks free-day or
+daily data). A missing conversion percentage falls back to the agreed
+3% rule, labelled as the owner's assumption; an explicit percentage
+(including 0%) is kept. No matching rate leaves an unknown rental
+charge, so the route stays incomplete.
+
 ## Feature flags
 
 DB-backed settings in group `feature-flag`, read in `find_all_paths()` via
