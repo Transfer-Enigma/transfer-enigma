@@ -268,6 +268,22 @@ and the below-threshold assumption, when the form has them, are
 carried into the letter. The letter is never sent automatically —
 the user copies the returned text.
 
+## VK bot
+
+The VK bot (`entrypoints.vk_bot`, webhook at `/vk/callback`) runs the
+same calculation from a text dialogue: origin, destination, container,
+weight, date and cargo codes are parsed from free text or asked for
+step by step (optional values can be skipped); the assembled request
+is shown for confirmation before calculating. Results are grouped
+like the web list (best option per group first, totals in USD with
+completeness), and replying with option numbers produces one client
+letter (see Client letter) using the user's saved per-article profit
+(`/profit sea=100usd rail=50rub ...`, persisted per VK user).
+Access is limited to the allowlist in `VK_BOT_ALLOWED_USER_IDS` and to
+private messages only — group chats are ignored. Dialogue state lives
+in Redis for one hour. Door delivery, alternative ports and SOC
+rental are not exposed in the bot dialogue yet (defaults off).
+
 ## Feature flags
 
 DB-backed settings in group `feature-flag`, read in `find_all_paths()` via
