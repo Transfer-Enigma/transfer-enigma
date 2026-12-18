@@ -41,8 +41,20 @@ const effectiveDeparturePoints = computed(() =>
     headTruckModel.value ? truckDeparturePoints.value : departurePoints.value,
 );
 
+function unionDestinationPoints(regular: IPoint[], truck: IPoint[]): IPoint[] {
+    const byKey = new Map<string, IPoint>();
+    for (const point of [...regular, ...truck]) {
+        const key = [...point.ids.map(String), ...point.external_ids.map(String)].sort().join("|");
+        if (key && !byKey.has(key))
+            byKey.set(key, point);
+    }
+    return [...byKey.values()];
+}
+
 const effectiveDestinationPoints = computed(() =>
-    tailTruckModel.value ? truckDestinationPoints.value : destinationPoints.value,
+    tailTruckModel.value
+        ? unionDestinationPoints(destinationPoints.value, truckDestinationPoints.value)
+        : destinationPoints.value,
 );
 
 function submit(e: Event) {
@@ -161,7 +173,7 @@ watch(dateModel, async () => {
 
             // 4. Try to restore destination
             if (prevDestinationIds) {
-                const destPool = tailTruckModel.value ? truckDestResponse.data : destResponse.data;
+                const destPool = tailTruckModel.value ? unionDestinationPoints(destResponse.data, truckDestResponse.data) : destResponse.data;
                 const destFound = setSelectedPoints(destPool, prevDestinationIds);
                 destinationIdsModel.value = destFound ?? undefined;
                 if (!destFound)
@@ -213,7 +225,7 @@ watch(departureIdsModel, async () => {
         isDestinationDisabled.value = !response.data.length && !truckDestResponse.data.length;
 
         if (prevDestinationIds && (response.data.length || truckDestResponse.data.length)) {
-            const destPool = tailTruckModel.value ? truckDestResponse.data : response.data;
+            const destPool = tailTruckModel.value ? unionDestinationPoints(response.data, truckDestResponse.data) : response.data;
             const destFound = setSelectedPoints(destPool, prevDestinationIds);
             destinationIdsModel.value = destFound ?? undefined;
             if (!destFound)
@@ -323,7 +335,7 @@ onMounted(async () => {
 
             // Restore selected destination if it is in URL
             if (initialDestinationIds && (destResponse.data.length || truckDestResponse.data.length)) {
-                const destPool = tailTruckModel.value ? truckDestResponse.data : destResponse.data;
+                const destPool = tailTruckModel.value ? unionDestinationPoints(destResponse.data, truckDestResponse.data) : destResponse.data;
                 const destFound = setSelectedPoints(destPool, initialDestinationIds);
                 destinationIdsModel.value = destFound ?? undefined;
             } else destinationIdsModel.value = undefined;
