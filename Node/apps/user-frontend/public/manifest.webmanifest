@@ -1,0 +1,26 @@
+{
+  "name": "Transfer Enigma — калькулятор маршрутов",
+  "short_name": "Transfer Enigma",
+  "description": "Расчёт маршрутов грузовых контейнеров: железнодорожные и морские перевозки.",
+  "lang": "ru",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#0d6efd",
+  "background_color": "#ffffff",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/favicon.ico",
+      "sizes": "16x16 32x32 48x48",
+      "type": "image/x-icon",
+      "purpose": "any"
+    }
+  ]
+}

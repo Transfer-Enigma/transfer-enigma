@@ -33,7 +33,7 @@ from sqlalchemy.orm import joinedload
 # TODO: move all sqlalchemy operations to 'data'
 
 ContainerRawType = dict[str, str | int | ContainerType]
-ContainerUid = tuple[int, int, int]
+ContainerUid = tuple[int, str, int, int]
 ContainerStore = dict[ContainerUid, ContainerModel]
 
 CompaniesStore = dict[str, CompanyModel]
@@ -127,6 +127,7 @@ async def load_containers(db_session, containers: list[ContainerRawType]) -> Con
     for container in existing_models:
         models[(
             container.size,
+            container.type.value,
             container.weight_from,
             container.weight_to,
         )] = container
@@ -134,6 +135,7 @@ async def load_containers(db_session, containers: list[ContainerRawType]) -> Con
     for container in containers:
         container_complex_id = (
             container["size"],
+            container["type"],
             container["weight_from"],
             container["weight_to"],
         )
@@ -146,6 +148,19 @@ async def load_containers(db_session, containers: list[ContainerRawType]) -> Con
 
     await db_session.commit()
     return models
+
+
+def _parse_vat_included(value) -> bool | None:
+    if value is None or isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return bool(value)
+    text = str(value).strip().lower()
+    if text in ("1", "true", "yes", "да", "вкл"):
+        return True
+    if text in ("0", "false", "no", "нет", "выкл"):
+        return False
+    return None
 
 
 def create_route_service(
@@ -166,17 +181,20 @@ def create_route_service(
 
     currency = nan_to_none_mapper(row[currency_column])
     price = nan_to_none_mapper(row[price_column])
-    if not price:
-        return
 
-    currency = str(currency or "").strip().upper() or "USD"
+    currency = str(currency).strip().upper() if currency else None
+    price = float(price) if price not in (None, "") else None
+
+    vat_column = getattr(fc, f"{service_column_name}_vat", "") or ""
+    vat_value = nan_to_none_mapper(row[vat_column]) if vat_column and vat_column in row else None
 
     return ServicePriceModel(
         route=route,
         service=service,
         container=container,
         currency=currency,
-        price=float(price),
+        price=price,
+        vat_included=_parse_vat_included(vat_value),
     )
 
 
@@ -196,6 +214,17 @@ def create_route_services(
             create_route_service(route, services, container, service_column_name, row, fc)
 
 
+def _optional_row_value(row, column_name: str):
+    if not column_name or column_name not in row:
+        return None
+    return nan_to_none_mapper(row[column_name])
+
+
+def _cell_currency(row, column_name: str, default: str) -> str:
+    currency = _optional_row_value(row, column_name)
+    return str(currency).strip().upper() if currency else default
+
+
 def create_route(  # noqa: C901
     containers: ContainerStore,
     companies: CompaniesStore,
@@ -210,36 +239,39 @@ def create_route(  # noqa: C901
     cst = ContainerShipmentTerms(row[fc.container_shipment_terms].upper())
     co = ContainerOwner(row[fc.container_condition].upper())
 
-    sea_prices = None, None
-    rail_prices = None, None, None
-    truck_prices = None, None
+    sea_prices = None, None, None
+    rail_prices = None, None, None, None
+    truck_prices = None, None, None
 
     if route_type is RouteType.SEA:
         sea_prices = tuple(map(nan_to_none_mapper, (
             row[fc.sea_20dc],
+            _optional_row_value(row, fc.sea_40dc),
             row[fc.sea_40hc],
         )))
 
-        if not any(sea_prices):
+        if all(price is None for price in sea_prices):
             raise NoPriceInRouteException
 
     elif route_type is RouteType.RAIL:
         rail_prices = tuple(map(nan_to_none_mapper, (
             row[fc.rail_20dc24t],
             row[fc.rail_20dc28t],
+            _optional_row_value(row, fc.rail_40dc),
             row[fc.rail_40hc],
         )))
 
-        if not any(rail_prices):
+        if all(price is None for price in rail_prices):
             raise NoPriceInRouteException
 
     elif route_type is RouteType.TRUCK:
         truck_prices = tuple(map(nan_to_none_mapper, (
             row[fc.truck_20dc],
+            _optional_row_value(row, fc.truck_40dc),
             row[fc.truck_40hc],
         )))
 
-        if not any(truck_prices):
+        if all(price is None for price in truck_prices):
             raise NoPriceInRouteException
 
     else:
@@ -285,31 +317,37 @@ def create_route(  # noqa: C901
 
     if route.type is RouteType.SEA:
         dc20_24t = sea_prices[0]
-        dc20_24t_currency = row[fc.sea_20dc_currency].strip().upper() if pd.notna(row[fc.sea_20dc_currency]) else "USD"
+        dc20_24t_currency = _cell_currency(row, fc.sea_20dc_currency, "USD")
         dc20_28t = dc20_24t
         dc20_28t_currency = dc20_24t_currency
-        hc40 = sea_prices[1]
-        hc40_currency = row[fc.sea_40hc_currency].strip().upper() if pd.notna(row[fc.sea_40hc_currency]) else "USD"
+        dc40 = sea_prices[1]
+        dc40_currency = _cell_currency(row, fc.sea_40dc_currency, "USD")
+        hc40 = sea_prices[2]
+        hc40_currency = _cell_currency(row, fc.sea_40hc_currency, "USD")
     elif route.type is RouteType.RAIL:
         dc20_24t = rail_prices[0]
-        dc20_24t_currency = row[fc.rail_20dc24t_currency].strip().upper() or "РУБ"
+        dc20_24t_currency = _cell_currency(row, fc.rail_20dc24t_currency, "РУБ")
         dc20_28t = rail_prices[1]
-        dc20_28t_currency = row[fc.rail_20dc28t_currency].strip().upper() or "РУБ"
-        hc40 = rail_prices[2]
-        hc40_currency = row[fc.rail_40hc_currency].strip().upper() or "РУБ"
+        dc20_28t_currency = _cell_currency(row, fc.rail_20dc28t_currency, "РУБ")
+        dc40 = rail_prices[2]
+        dc40_currency = _cell_currency(row, fc.rail_40dc_currency, "РУБ")
+        hc40 = rail_prices[3]
+        hc40_currency = _cell_currency(row, fc.rail_40hc_currency, "РУБ")
     elif route.type is RouteType.TRUCK:
         dc20_24t = truck_prices[0]
-        dc20_24t_currency = row[fc.truck_20dc_currency].strip().upper()
+        dc20_24t_currency = _cell_currency(row, fc.truck_20dc_currency, "РУБ")
         dc20_28t = None
         dc20_28t_currency = "РУБ"
-        hc40 = truck_prices[1]
-        hc40_currency = row[fc.truck_40hc_currency].strip().upper()
+        dc40 = truck_prices[1]
+        dc40_currency = _cell_currency(row, fc.truck_40dc_currency, "РУБ")
+        hc40 = truck_prices[2]
+        hc40_currency = _cell_currency(row, fc.truck_40hc_currency, "РУБ")
     else:
         raise InvalidRouteTypeException(route_type)
 
     if dc20_24t is not None:
         PriceModel(
-            container=containers[(20, 0, 24)],
+            container=containers[(20, "DC", 0, 24)],
             route=route,
             currency=dc20_24t_currency,
             value=dc20_24t,
@@ -317,15 +355,23 @@ def create_route(  # noqa: C901
         )
     if dc20_28t is not None:
         PriceModel(
-            container=containers[(20, 24, 28)],
+            container=containers[(20, "DC", 24, 28)],
             route=route,
             currency=dc20_28t_currency,
             value=dc20_28t,
             conversation_percents=conversation,
         )
+    if dc40 is not None:
+        PriceModel(
+            container=containers[(40, "DC", 0, 28)],
+            route=route,
+            currency=dc40_currency,
+            value=dc40,
+            conversation_percents=conversation,
+        )
     if hc40 is not None:
         PriceModel(
-            container=containers[(40, 0, 28)],
+            container=containers[(40, "HC", 0, 28)],
             route=route,
             currency=hc40_currency,
             value=hc40,
@@ -384,11 +430,11 @@ def create_dropp(
     all_dropp: list[DropModel] = []
     if price_20dc is not None and not pd.isna(price_20dc):
         all_dropp.extend((
-            DropModel(**base_config, price=price_20dc, container=containers[(20, 0, 24)]),
-            DropModel(**base_config, price=price_20dc, container=containers[(20, 24, 28)]),
+            DropModel(**base_config, price=price_20dc, container=containers[(20, "DC", 0, 24)]),
+            DropModel(**base_config, price=price_20dc, container=containers[(20, "DC", 24, 28)]),
         ))
     if price_40hc is not None and not pd.isna(price_40hc):
-        all_dropp.append(DropModel(**base_config, price=price_40hc, container=containers[(40, 0, 28)]))
+        all_dropp.append(DropModel(**base_config, price=price_40hc, container=containers[(40, "HC", 0, 28)]))
 
     return all_dropp
 
@@ -447,7 +493,7 @@ async def load_dropp(db_session, dropp: list[Iterable[DropModel]]):
         item.start_point.city,
         item.end_point.city,
         item.company.name,
-        (item.container.size, item.container.weight_from, item.container.weight_to),
+        (item.container.size, item.container.type, item.container.weight_from, item.container.weight_to),
         item.effective_from if isinstance(item.effective_from, str) else item.effective_from.date().isoformat(),
         item.effective_to if isinstance(item.effective_to, str) else item.effective_to.date().isoformat(),
     ) for item in existing_dropp}
@@ -458,7 +504,7 @@ async def load_dropp(db_session, dropp: list[Iterable[DropModel]]):
                 item.start_point.city,
                 item.end_point.city,
                 item.company.name,
-                (item.container.size, item.container.weight_from, item.container.weight_to),
+                (item.container.size, item.container.type, item.container.weight_from, item.container.weight_to),
                 item.effective_from if isinstance(item.effective_from, str) else item.effective_from.date().isoformat(),
                 item.effective_to if isinstance(item.effective_to, str) else item.effective_to.date().isoformat(),
             )
