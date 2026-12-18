@@ -164,6 +164,17 @@ within each group. The known part of an incomplete total is still
 shown; the card names exactly what is missing. Toggling a service
 recomputes the classification.
 
+## Grouping similar routes
+
+The results list can fold similar options into one card: routes with
+the same segments, leg prices, drop-off, validity, completeness and
+total (differing only in secondary conditions such as services) form a
+group. The first option in the sorted list represents the group; the
+rest sit behind an "Ещё похожие" toggle. Selection state lives on the
+route itself, so collapsing a group never loses a selection.
+Grouping is on by default and can be switched off in the results
+header (persisted in `localStorage`).
+
 ## Feature flags
 
 DB-backed settings in group `feature-flag`, read in `find_all_paths()` via
