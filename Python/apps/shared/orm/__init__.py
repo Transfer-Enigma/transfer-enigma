@@ -10,6 +10,7 @@ from .drop import DropModel
 from .job_log import JobLogModel
 from .point import PointModel
 from .point_synonym import PointSynonymApplyMode, PointSynonymModel
+from .rental import RentalRateModel
 from .route import (
     ContainerOwner,
     ContainerShipmentTerms,
@@ -42,6 +43,7 @@ __all__ = [
     "PointSynonymApplyMode",
     "PointSynonymModel",
     "PriceModel",
+    "RentalRateModel",
     "RouteModel",
     "RouteType",
     "ServiceModel",
