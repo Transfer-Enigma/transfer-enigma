@@ -14,6 +14,8 @@ Production (`docker-compose.yml`) runs these services:
 | `auth` | auth API (`entrypoints.auth`, port 8081) | internal only |
 | `backadmin` | admin API (`entrypoints.admin`, port 8082) | internal only |
 | `initializer` | one-shot seeding, then exits | internal only |
+| `scheduler` | background jobs (`scheduler.main`): interval registry, daily rates refresh, runs logged in `job_logs` | internal only |
+| `vkbot` | VK bot webhook (`entrypoints.vk_bot`, port 8090) | via `reverseproxy` `/vk/callback` only |
 | `database` | MariaDB | internal only (3306) |
 | `redis` | Valkey alpine | internal only (6379) |
 | `dbadmin` | phpMyAdmin | publishes `${ADMINER_PORT}` |
@@ -38,6 +40,7 @@ substitution. Production (`nginx.conf.template`, listens on 80 and 443 ssl):
 | `/api/user/` | `auth:8081` | login, token refresh, current user |
 | `/api/` | `calculator:8080` | calculator API (routes, points, rates, demo) |
 | `/admin/api/` | `backadmin:8082` | admin API (imports, CRUD, demo guests) |
+| `/vk/callback` | `vkbot:8090` | VK Callback API webhook (exact match, no path rewrite) |
 | `/admin` | admin frontend static | admin UI |
 | `/` | user frontend static | calculator UI |
 

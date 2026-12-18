@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import type { ICargoCheckResult } from "@/interfaces/Cargo";
 import type { IPoint, IdIsExternal } from "@/interfaces/Point";
+import { guardBadge, sanctionsBadge } from "@/services/cargo";
 import PointsSelect from "@/widgets/PointsSelect.vue";
 
 import { getDepartures, getDestinations, getTruckDepartures, getTruckDestinations } from "@/api_helpers/points";
@@ -14,12 +16,24 @@ const containerWeightModel = defineModel<number>("containerWeight");
 
 const headTruckModel = defineModel<boolean>("headTruck", { required: false, default: false });
 const tailTruckModel = defineModel<boolean>("tailTruck", { required: false, default: false });
+const viaAlternativePortsModel = defineModel<boolean>("viaAlternativePorts", { required: false, default: false });
+const containerRentalModel = defineModel<boolean>("containerRental", { required: false, default: false });
+const rentalUsageDaysModel = defineModel<number | undefined>("rentalUsageDays", { required: false, default: undefined });
+const cargoCodesModel = defineModel<string>("cargoCodes", { required: false, default: "" });
+const sanctionsModeModel = defineModel<string>("sanctionsMode", { required: false, default: "by_code" });
+
+defineProps<{
+    cargoCheck?: ICargoCheckResult | null;
+}>();
 
 const emit = defineEmits(["calculate", "reset"]);
 
 const dateInputId = useId();
 const containerTypeSelectId = useId();
 const containerWeightInputId = useId();
+const cargoCodesInputId = useId();
+const sanctionsModeSelectId = useId();
+const rentalUsageDaysInputId = useId();
 
 const departureInputText = ref<string>("");
 const destinationInputText = ref<string>("");
@@ -40,8 +54,20 @@ const effectiveDeparturePoints = computed(() =>
     headTruckModel.value ? truckDeparturePoints.value : departurePoints.value,
 );
 
+function unionDestinationPoints(regular: IPoint[], truck: IPoint[]): IPoint[] {
+    const byKey = new Map<string, IPoint>();
+    for (const point of [...regular, ...truck]) {
+        const key = [...point.ids.map(String), ...point.external_ids.map(String)].sort().join("|");
+        if (key && !byKey.has(key))
+            byKey.set(key, point);
+    }
+    return [...byKey.values()];
+}
+
 const effectiveDestinationPoints = computed(() =>
-    tailTruckModel.value ? truckDestinationPoints.value : destinationPoints.value,
+    tailTruckModel.value
+        ? unionDestinationPoints(destinationPoints.value, truckDestinationPoints.value)
+        : destinationPoints.value,
 );
 
 function submit(e: Event) {
@@ -160,7 +186,7 @@ watch(dateModel, async () => {
 
             // 4. Try to restore destination
             if (prevDestinationIds) {
-                const destPool = tailTruckModel.value ? truckDestResponse.data : destResponse.data;
+                const destPool = tailTruckModel.value ? unionDestinationPoints(destResponse.data, truckDestResponse.data) : destResponse.data;
                 const destFound = setSelectedPoints(destPool, prevDestinationIds);
                 destinationIdsModel.value = destFound ?? undefined;
                 if (!destFound)
@@ -212,7 +238,7 @@ watch(departureIdsModel, async () => {
         isDestinationDisabled.value = !response.data.length && !truckDestResponse.data.length;
 
         if (prevDestinationIds && (response.data.length || truckDestResponse.data.length)) {
-            const destPool = tailTruckModel.value ? truckDestResponse.data : response.data;
+            const destPool = tailTruckModel.value ? unionDestinationPoints(response.data, truckDestResponse.data) : response.data;
             const destFound = setSelectedPoints(destPool, prevDestinationIds);
             destinationIdsModel.value = destFound ?? undefined;
             if (!destFound)
@@ -322,7 +348,7 @@ onMounted(async () => {
 
             // Restore selected destination if it is in URL
             if (initialDestinationIds && (destResponse.data.length || truckDestResponse.data.length)) {
-                const destPool = tailTruckModel.value ? truckDestResponse.data : destResponse.data;
+                const destPool = tailTruckModel.value ? unionDestinationPoints(destResponse.data, truckDestResponse.data) : destResponse.data;
                 const destFound = setSelectedPoints(destPool, initialDestinationIds);
                 destinationIdsModel.value = destFound ?? undefined;
             } else destinationIdsModel.value = undefined;
@@ -401,8 +427,9 @@ onMounted(async () => {
                 required
             >
                 <option selected disabled value="">Выберите тип контейнера</option>
-                <option value="20">20'DC</option>
-                <option value="40">40'HC</option>
+                <option value="20DC">20'DC</option>
+                <option value="40DC">40'DC</option>
+                <option value="40HC">40'HC</option>
             </select>
         </div>
 
@@ -422,6 +449,74 @@ onMounted(async () => {
                 />
             </div>
         </div>
+
+        <details class="mb-3">
+            <summary class="form-label">Дополнительные условия</summary>
+
+            <div class="form-check mb-3">
+                <input
+                    class="form-check-input"
+                    type="checkbox"
+                    id="viaAlternativePortsCheck"
+                    v-model="viaAlternativePortsModel"
+                />
+                <label class="form-check-label" for="viaAlternativePortsCheck">Поиск через альтернативные порты</label>
+            </div>
+
+        <div class="mb-3">
+            <label :for="cargoCodesInputId" class="form-label">Коды груза (ТН ВЭД)</label>
+            <input
+                type="text"
+                class="form-control"
+                :id="cargoCodesInputId"
+                v-model="cargoCodesModel"
+                placeholder="8504, 2701"
+            />
+            <label :for="sanctionsModeSelectId" class="form-label mt-2">Проверка по санкциям</label>
+            <select
+                class="form-select"
+                :id="sanctionsModeSelectId"
+                v-model="sanctionsModeModel"
+            >
+                <option value="by_code">По коду</option>
+                <option value="sanctioned">Санкционный (вручную)</option>
+                <option value="not_sanctioned">Несанкционный (вручную)</option>
+                <option value="all">Все (без проверки)</option>
+            </select>
+            <div v-if="cargoCheck" class="mt-2 d-flex flex-wrap gap-2 align-items-center">
+                <span class="badge" :class="sanctionsBadge(cargoCheck).className">{{ sanctionsBadge(cargoCheck).text }}</span>
+                <span class="badge" :class="guardBadge(cargoCheck).className">{{ guardBadge(cargoCheck).text }}</span>
+                <small v-if="cargoCheck.assumption_value !== null" class="text-muted">
+                    Допущение: цена ниже порога {{ cargoCheck.assumption_value }} {{ cargoCheck.assumption_currency }}
+                </small>
+            </div>
+        </div>
+
+        <div class="mb-3">
+            <div class="form-check">
+                <input
+                    class="form-check-input"
+                    type="checkbox"
+                    id="containerRentalCheck"
+                    v-model="containerRentalModel"
+                />
+                <label class="form-check-label" for="containerRentalCheck">Нужна аренда контейнера (SOC)</label>
+            </div>
+            <div v-if="containerRentalModel" class="mt-2">
+                <label :for="rentalUsageDaysInputId" class="form-label">Срок использования контейнера, дней</label>
+                <input
+                    type="number"
+                    class="form-control"
+                    :id="rentalUsageDaysInputId"
+                    v-model="rentalUsageDaysModel"
+                    min="0"
+                    step="1"
+                    placeholder="Не указывать"
+                />
+            </div>
+        </div>
+
+        </details>
 
         <p></p>
         <hr />
