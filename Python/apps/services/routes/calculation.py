@@ -10,6 +10,7 @@ from entrypoints.user.schemas.form_requests import CalculateFormRequest
 from entrypoints.user.schemas.routes import NormalizedRoutes
 from services.routes.alternatives import fetch_alternative_map
 from services.routes.analogues import apply_service_estimates
+from services.routes.cargo import apply_guard_to_routes, compute_cargo_check, find_guard_service_id
 from shared.models.route_entities import RouteResult
 
 logger = logging.getLogger(__name__)
@@ -178,6 +179,11 @@ async def calculate_routes(request: CalculateFormRequest) -> tuple[list[RouteRes
             if res:
                 routes.extend(res)
 
+    if request.cargoCodes:
+        cargo_check = await compute_cargo_check(request.cargoCodes, request.sanctionsMode)
+        guard_service_id = await find_guard_service_id() if cargo_check.guard_status == "required" else None
+        apply_guard_to_routes(routes, cargo_check, guard_service_id)
+
     logger.info("Result: %d routes, %d errors", len(routes), len(errors))
     return routes, errors
 
@@ -189,6 +195,16 @@ async def calculate_routes_stream(request: CalculateFormRequest):
         else {}
     )
     internal_coros, external_coros = _build_calculation_coros(request, alternative_map)
+    cargo_check = (
+        await compute_cargo_check(request.cargoCodes, request.sanctionsMode)
+        if request.cargoCodes
+        else None
+    )
+    guard_service_id = (
+        await find_guard_service_id()
+        if cargo_check is not None and cargo_check.guard_status == "required"
+        else None
+    )
     source_map = ("internal", "external")
 
     async def _run_tagged(is_external: bool, coro):
@@ -216,4 +232,6 @@ async def calculate_routes_stream(request: CalculateFormRequest):
             )
         elif result:
             for route in list(result):
+                if cargo_check is not None:
+                    apply_guard_to_routes([route], cargo_check, guard_service_id)
                 yield route

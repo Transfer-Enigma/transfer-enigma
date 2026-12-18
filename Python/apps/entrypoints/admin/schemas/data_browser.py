@@ -5,6 +5,7 @@ from shared.models.lang import Lang
 from shared.orm import SettingType
 from shared.orm.alternative_port import AlternativePortModel
 from shared.orm.cache_policy import CachePolicyModel
+from shared.orm.cargo import CargoCodeMappingModel, CargoGuardModel, CargoSanctionModel
 from shared.orm.company import CompanyModel
 from shared.orm.container import ContainerModel
 from shared.orm.drop import DropModel
@@ -220,6 +221,147 @@ class AlternativePortResponse(BaseModel):
             point_id=model.point_id,
             alternative_point_id=model.alternative_point_id,
         )
+
+
+# ─── Cargo reference codes ────────────────────────────────────────────────────
+
+
+def _normalize_cargo_code(value: str) -> str:
+    normalized = value.strip().replace(" ", "").replace(".", "")
+    if not normalized or not normalized.isdigit():
+        raise ValueError("code must contain only digits")
+    return normalized
+
+
+class CargoSanctionCreate(BaseModel):
+    code: str
+    sanctioned: bool
+    price_threshold: float | None = None
+    threshold_currency: str | None = None
+    description: str | None = None
+
+    @field_validator("code")
+    @classmethod
+    def _validate_code(cls, value: str) -> str:
+        return _normalize_cargo_code(value)
+
+    @field_validator("threshold_currency")
+    @classmethod
+    def _normalize_threshold_currency(cls, value: str | None) -> str | None:
+        return value.strip().upper() if value and value.strip() else None
+
+
+class CargoSanctionUpdate(CargoSanctionCreate):
+    pass
+
+
+class CargoSanctionPatch(BaseModel):
+    code: str | None = None
+    sanctioned: bool | None = None
+    price_threshold: float | None = None
+    threshold_currency: str | None = None
+    description: str | None = None
+
+    @field_validator("code")
+    @classmethod
+    def _validate_code(cls, value: str | None) -> str | None:
+        return _normalize_cargo_code(value) if value is not None else None
+
+
+class CargoSanctionResponse(BaseModel):
+    id: int  # noqa: A003
+    code: str
+    sanctioned: bool
+    price_threshold: float | None = None
+    threshold_currency: str | None = None
+    description: str | None = None
+
+    @classmethod
+    def from_model(cls, model: CargoSanctionModel) -> CargoSanctionResponse:
+        return cls(
+            id=model.id,
+            code=model.code,
+            sanctioned=model.sanctioned,
+            price_threshold=model.price_threshold,
+            threshold_currency=model.threshold_currency,
+            description=model.description,
+        )
+
+
+class CargoGuardCreate(BaseModel):
+    code: str
+    guard_required: bool
+    description: str | None = None
+
+    @field_validator("code")
+    @classmethod
+    def _validate_code(cls, value: str) -> str:
+        return _normalize_cargo_code(value)
+
+
+class CargoGuardUpdate(CargoGuardCreate):
+    pass
+
+
+class CargoGuardPatch(BaseModel):
+    code: str | None = None
+    guard_required: bool | None = None
+    description: str | None = None
+
+    @field_validator("code")
+    @classmethod
+    def _validate_code(cls, value: str | None) -> str | None:
+        return _normalize_cargo_code(value) if value is not None else None
+
+
+class CargoGuardResponse(BaseModel):
+    id: int  # noqa: A003
+    code: str
+    guard_required: bool
+    description: str | None = None
+
+    @classmethod
+    def from_model(cls, model: CargoGuardModel) -> CargoGuardResponse:
+        return cls(
+            id=model.id,
+            code=model.code,
+            guard_required=model.guard_required,
+            description=model.description,
+        )
+
+
+class CargoCodeMappingCreate(BaseModel):
+    code: str
+    name: str
+
+    @field_validator("code")
+    @classmethod
+    def _validate_code(cls, value: str) -> str:
+        return _normalize_cargo_code(value)
+
+
+class CargoCodeMappingUpdate(CargoCodeMappingCreate):
+    pass
+
+
+class CargoCodeMappingPatch(BaseModel):
+    code: str | None = None
+    name: str | None = None
+
+    @field_validator("code")
+    @classmethod
+    def _validate_code(cls, value: str | None) -> str | None:
+        return _normalize_cargo_code(value) if value is not None else None
+
+
+class CargoCodeMappingResponse(BaseModel):
+    id: int  # noqa: A003
+    code: str
+    name: str
+
+    @classmethod
+    def from_model(cls, model: CargoCodeMappingModel) -> CargoCodeMappingResponse:
+        return cls(id=model.id, code=model.code, name=model.name)
 
 
 # ─── Containers ───────────────────────────────────────────────────────────────
