@@ -132,6 +132,22 @@ container, transshipment/loading conditions), a flat services list (name,
 description, price, currency, mandatory, default-selected), the drop-off
 when found, and the expired flag.
 
+## Completeness and ordering
+
+The calculator classifies every route before sorting:
+
+1. `complete` — every segment has a base price and every charged
+   service has a known price and currency;
+2. `incomplete` — the base price is known, but at least one charged
+   service is unknown (switching that service off completes the route);
+3. `no_base_price` — at least one segment has no price for the
+   requested container.
+
+Results sort by that group first and by the with-conversion total
+within each group. The known part of an incomplete total is still
+shown; the card names exactly what is missing. Toggling a service
+recomputes the classification.
+
 ## Feature flags
 
 DB-backed settings in group `feature-flag`, read in `find_all_paths()` via
