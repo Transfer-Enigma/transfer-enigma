@@ -18,7 +18,7 @@ cd Python && uv run python -m cli <command>
 ```
 
 Config from `.env.cli` (see `.env.cli.example`): URLs, GSHEETS_URL,
-GOOGLE_SERVICE_ACCOUNT_PATH, admin credentials.
+GOOGLE_SERVICE_ACCOUNT_JSON, admin credentials.
 
 | Command | Description |
 |---------|-------------|

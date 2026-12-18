@@ -1,5 +1,6 @@
 from functools import cache
 from pathlib import Path
+from typing import Any
 
 from pydantic_settings import BaseSettings
 
@@ -29,7 +30,7 @@ class CLISettings(BaseSettings):
     TOKEN_FILE: str = "~/.opencode-token"
 
     GSHEETS_URL: str = ""
-    GOOGLE_SERVICE_ACCOUNT_PATH: str = ""
+    GOOGLE_SERVICE_ACCOUNT_JSON: dict[str, Any] | None = None
 
     model_config = {
         "env_file": _env_file(),
