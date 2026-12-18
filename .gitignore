@@ -9,3 +9,11 @@ venv
 !.env.cli.example
 .python-version
 logs/
+live-tests/**/.pytest_cache/
+live-tests/ui/node_modules/
+live-tests/ui/test-results/
+live-tests/ui/playwright-report/
+live-tests/quality/node_modules/
+live-tests/quality/test-results/
+live-tests/quality/playwright-report/
+live-tests/quality/report/
