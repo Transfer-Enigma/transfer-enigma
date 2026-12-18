@@ -11,6 +11,7 @@ has its own environment and dependencies.
 live-tests/
   api/       # Python (pytest + httpx), requirements.txt
   ui/        # Node + npm, Playwright TypeScript, functional UI checks
+  quality/   # Node + npm, Playwright TypeScript + visual report gate
 ```
 
 ## `live-tests/api`
@@ -74,3 +75,45 @@ npm test
 Tests seed their own unique data via the admin API and clean it up after
 each test. Tests that create records through the UI remove them through
 the UI in the same scenario.
+
+## `live-tests/quality`
+
+Standalone Node project using Playwright with TypeScript. It independently
+navigates the admin, user and demo pages, captures a screenshot for every
+step into `report/screenshots/` and assesses each screenshot with a free
+OpenCode vision model invoked through the OpenCode CLI (no auth required).
+Results are written to `report/report.csv`.
+
+### Report format
+
+`report/report.csv` has the columns
+`step,screenshot,result,comment`. `screenshot` is relative to `report/`.
+`result` is strictly one of `GOOD`, `NORMAL`, `WARNING`, `ERROR`,
+`CRITICAL`; `comment` is optional.
+
+The quality gate is blocking only when the report contains `ERROR` or
+`CRITICAL` rows. A visual judge failure (CLI missing, timeout, unparsable
+answer) is recorded as `WARNING` with an explanatory comment and does not
+block by itself; functional step failures are recorded as `ERROR`.
+
+### Environment
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `LIVE_BASE_URL` | `http://127.0.0.1:8090` | Base URL of the started stack |
+| `ADMIN_LOGIN` | `admin` | Admin login used for UI authentication |
+| `ADMIN_PASSWORD` | `admin` | Admin password used for UI authentication |
+| `LIVE_VISUAL_MODEL` | `opencode/nemotron-3.5-super-vl-free` | Free OpenCode vision model for screenshot assessment |
+| `OPENCODE_BIN` | `opencode` | Path to the OpenCode CLI binary |
+
+### Running
+
+```bash
+cd live-tests/quality
+npm install
+npx playwright install chromium
+npm test
+```
+
+The OpenCode CLI must be installed and available in `PATH`. The report is
+regenerated on every run under `report/` (git-ignored).
