@@ -135,8 +135,8 @@ class ServicePriceModel(Base):
         default=None,
     )
 
-    currency: Mapped[str] = mapped_column(String(10), nullable=False)
-    price: Mapped[float] = mapped_column(Float, nullable=False)
+    currency: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    price: Mapped[float | None] = mapped_column(Float, nullable=True)
 
     route: Mapped[RouteModel] = relationship(back_populates="services")
     service: Mapped[ServiceModel] = relationship()

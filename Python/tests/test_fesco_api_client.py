@@ -131,7 +131,8 @@ class TestTransformService:
         assert result.currency == "USD"
         assert result.price == 200.0
         assert result.checked is True
-        assert result.mandatory is True
+        assert result.included is True
+        assert result.mandatory is False
 
     def test_service_with_group(self):
         service = {
