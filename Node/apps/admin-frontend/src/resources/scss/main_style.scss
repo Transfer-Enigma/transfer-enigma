@@ -1,136 +1,121 @@
-body, html, #root, .app-container {
-  margin: 0;
-  padding: 0;
-  min-height: 100dvh;
+@use "@/resources/scss/variables";
+
+:root {
+  font-family: Inter, "Open Sans", system-ui, sans-serif;
+  color: #17243b;
+  background: #f3f6fb;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  --admin-bg: #f3f6fb;
+  --admin-surface: #fff;
+  --admin-text: #17243b;
+  --admin-muted: #73819a;
+  --admin-line: #e4eaf3;
+  --admin-blue: #2865d7;
+  --admin-radius: 16px;
+  --admin-shadow: 0 12px 32px rgba(24, 48, 88, .06);
 }
 
-.app-container {
-  display: flex;
-}
+* { box-sizing: border-box; }
+html, body, #root { min-height: 100%; margin: 0; }
+body { min-width: 320px; background: var(--admin-bg); color: var(--admin-text); font-family: Inter, "Open Sans", system-ui, sans-serif; }
+button, input, select, textarea { font: inherit; }
+button { cursor: pointer; }
+a { color: var(--admin-blue); }
 
-.in_development {
-  text-transform: uppercase;
-  font-size: larger;
-}
-
+.admin-shell { display: flex; min-height: 100dvh; }
 .main-container {
-  padding: 3rem;
-  height: calc(100dvh - 6rem);
+  flex: 1;
+  min-width: 0;
+  min-height: 100dvh;
+  padding: 0 34px 42px;
+  overflow-x: hidden;
 }
+.admin-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 106px;
+  margin-bottom: 28px;
+  border-bottom: 1px solid var(--admin-line);
 
-.absolute-centered {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  margin: auto;
-  height: fit-content;
-}
-
-.mobile-space {
-  display: none;
-  width: 100%;
-  height: 50px;
-
-  @media (max-width: 716px) {
-    display: block;
+  h1 { margin: 4px 0 0; color: #14233e; font-size: 25px; font-weight: 750; letter-spacing: -.04em; }
+  &__eyebrow { color: #8a98ae; font-size: 10px; font-weight: 750; letter-spacing: .13em; }
+  &__status {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border: 1px solid #dcefe5;
+    border-radius: 999px;
+    background: #f3fbf6;
+    color: #397451;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
   }
+  &__status i { width: 7px; height: 7px; border-radius: 50%; background: #38a169; box-shadow: 0 0 0 3px rgba(56,161,105,.12); }
 }
+.admin-content { width: 100%; max-width: 1440px; margin: 0 auto; }
+.in_development { color: #52627a; font-size: 14px; text-transform: none; }
 
-.rs-row {
-  margin-left: 0!important;
-  margin-right: 0!important;
+h1, h2, h3, h4 { color: #17243b; letter-spacing: -.025em; }
+h1 { font-size: 25px; font-weight: 750; }
+h2 { font-size: 20px; font-weight: 700; }
+h3 { font-size: 16px; font-weight: 700; }
+p { line-height: 1.6; }
+
+.rs-row { margin-left: 0 !important; margin-right: 0 !important; }
+.rs-col { padding-left: 0 !important; padding-right: 0 !important; }
+
+button, .rs-btn {
+  border-radius: 10px;
+  transition: background .16s ease, border-color .16s ease, box-shadow .16s ease;
 }
-
-.rs-col {
-  padding-left: 0!important;
-  padding-right: 0!important;
+input, select, textarea, .rs-input {
+  border-color: #dce4ef;
+  border-radius: 10px;
+}
+input:focus, select:focus, textarea:focus {
+  border-color: #78a5f3;
+  outline: 0;
+  box-shadow: 0 0 0 3px rgba(40,101,215,.12);
 }
 
 .data-import-page {
-  .button-group {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 1rem;
-    margin-bottom: 2rem;
-
-    button {
-      padding: 0.5rem 1rem;
-      background-color: #007bff;
-      color: white;
-      border: none;
-      border-radius: 4px;
-      cursor: pointer;
-
-      &:hover:not(:disabled) {
-        background-color: #0056b3;
-      }
-
-      &:disabled {
-        background-color: #ccc;
-        cursor: not-allowed;
-      }
-    }
+  .button-group { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 24px; }
+  .button-group button {
+    min-height: 40px;
+    padding: 9px 15px;
+    border: 1px solid #dce4ef;
+    border-radius: 10px;
+    background: #fff;
+    color: #34445f;
+    font-size: 13px;
+    font-weight: 600;
+    &:hover:not(:disabled) { border-color: #9bb8e8; background: #f7faff; }
+    &:disabled { cursor: not-allowed; opacity: .5; }
   }
+  .message { padding: 13px 16px; margin-bottom: 16px; border-radius: 12px; font-size: 13px; }
+  .message.success { border: 1px solid #cce8d6; background: #f2fbf5; color: #24633c; }
+  .message.error { border: 1px solid #f0d0d0; background: #fff5f5; color: #8d3030; }
+  .warnings-section { margin-top: 18px; }
+  .toggle-warnings { padding: 9px 13px; border: 1px solid #f2dfaa; border-radius: 10px; background: #fff9e9; color: #805b13; }
+  .warnings-list { margin-top: 12px; padding: 16px; border: 1px solid var(--admin-line); border-radius: 12px; background: #fff; }
+  .warning-item { margin-bottom: 10px; padding: 12px; border: 1px solid #e9edf4; border-radius: 10px; background: #fafbfd; }
+  .warning-header { margin-bottom: 6px; font-weight: 700; }
+  ul { margin: 0; padding-left: 20px; }
+}
 
-  .message {
-    padding: 1rem;
-    margin-bottom: 1rem;
-    border-radius: 4px;
-
-    &.success {
-      background-color: #d4edda;
-      color: #155724;
-      border: 1px solid #c3e6cb;
-    }
-
-    &.error {
-      background-color: #f8d7da;
-      color: #721c24;
-      border: 1px solid #f5c6cb;
-    }
-  }
-
-  .warnings-section {
-    margin-top: 1rem;
-
-    .toggle-warnings {
-      padding: 0.5rem 1rem;
-      background-color: #ffc107;
-      color: #212529;
-      border: none;
-      border-radius: 4px;
-      cursor: pointer;
-
-      &:hover {
-        background-color: #e0a800;
-      }
-    }
-
-    .warnings-list {
-      margin-top: 1rem;
-      border: 1px solid #dee2e6;
-      border-radius: 4px;
-      padding: 1rem;
-
-      .warning-item {
-        margin-bottom: 1rem;
-        padding: 0.5rem;
-        background-color: #f8f9fa;
-        border: 1px solid #dee2e6;
-        border-radius: 4px;
-
-        .warning-header {
-          font-weight: bold;
-          margin-bottom: 0.5rem;
-        }
-
-        ul {
-          margin: 0;
-          padding-left: 1.5rem;
-        }
-      }
-    }
-  }
+@media (max-width: 900px) {
+  .main-container { padding-inline: 24px; }
+  .admin-topbar { min-height: 90px; }
+}
+@media (max-width: variables.$mobile_max_width) {
+  .main-container { padding: 72px 16px 28px; }
+  .admin-topbar { align-items: flex-start; flex-direction: column; gap: 10px; padding-bottom: 18px; margin-bottom: 20px; }
+  .admin-topbar h1 { font-size: 21px; }
+  .admin-topbar__status { font-size: 10px; }
 }

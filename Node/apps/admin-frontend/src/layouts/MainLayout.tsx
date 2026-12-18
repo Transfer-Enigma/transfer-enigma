@@ -1,21 +1,25 @@
-import "@/resources/images/logo.png";
 import "@/resources/scss/main_style.scss";
 import "rsuite/Row/styles/index.css";
 import "rsuite/Col/styles/index.css";
 import Sidebar from "@/widgets/Sidebar";
 import { Outlet } from "react-router-dom";
-import { Col, Row } from "rsuite";
-
 
 export default function MainLayout() {
     return (
-        <Row className="app-container">
-            <Col><Sidebar /></Col>
-            <Col>
-                <main className="main-container">
+        <div className="admin-shell">
+            <Sidebar />
+            <main className="main-container">
+                <header className="admin-topbar">
+                    <div>
+                        <span className="admin-topbar__eyebrow">TRANSFER ENIGMA / ADMIN</span>
+                        <h1>Управление платформой</h1>
+                    </div>
+                    <span className="admin-topbar__status"><i /> Система управления</span>
+                </header>
+                <div className="admin-content">
                     <Outlet />
-                </main>
-            </Col>
-        </Row>
+                </div>
+            </main>
+        </div>
     );
 }
