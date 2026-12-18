@@ -33,7 +33,7 @@ step() { printf '\n==> %s\n' "$1"; }
 if [ "$SKIP_APT" = "false" ]; then
     step "Refreshing package lists"
     # The mirror configured on this device was unreachable; official
-    # packages-cf.termux.dev is used instead (see termux/README.md).
+    # packages-cf.termux.dev is used instead (see docs/termux/workarounds.md).
     apt-get update
 
     step "Installing system packages"
@@ -43,7 +43,7 @@ if [ "$SKIP_APT" = "false" ]; then
     #   valkey-static), and RESP is wire-compatible.
     # - `python-pandas` gives us a prebuilt pandas/numpy instead of
     #   compiling them (pandas' isolated build spawns a full numpy build,
-    #   which OOM-kills the device - see termux/README.md).
+    #   which OOM-kills the device - see docs/termux/workarounds.md).
     DEBIAN_FRONTEND=noninteractive apt-get install -y nginx redis python-pandas
 fi
 
