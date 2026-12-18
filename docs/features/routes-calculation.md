@@ -206,4 +206,4 @@ def _connect_sea_rail(q, prev, curr):  # prev: sea, curr: rail
     ])
 ```
 
-Tests: `tests/test_query_domain_*.py`.
+Tests: `tests/user/routes/test_query_domain_*.py`.

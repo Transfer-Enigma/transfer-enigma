@@ -157,6 +157,8 @@ A commit made on a red suite is not a working commit (Section 2).
 - Tests live in `Python/tests/` and run via `make test` (Docker, profile
   `test`; a plain `docker compose up` does not start the test runner). On
   Termux, where Docker cannot run, use `make -C termux test` instead.
+- Tests are grouped by entrypoint (`admin`, `user`, `auth`, `initializer`)
+  and by feature inside each entrypoint.
 - The test database is SQLite in memory (`sqlite+aiosqlite`). Tables are
   created via `Base.metadata.create_all()`, never via Alembic migrations
   (migrations contain MySQL-specific code).
