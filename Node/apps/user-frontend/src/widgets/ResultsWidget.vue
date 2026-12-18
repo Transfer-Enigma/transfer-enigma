@@ -9,7 +9,7 @@ import ResultRouteView from "@/components/ResultRouteView.vue";
 import RoutesSVG from "@/components/RoutesSVG.vue";
 
 import { revalidateRoutes } from "@/services/calculator";
-import { inject, provide, ref, watch } from "vue";
+import { computed, inject, provide, ref, watch } from "vue";
 
 import type { Ref } from "vue";
 
@@ -139,6 +139,72 @@ function routeKey(route: RouteExtendedDescriptor): string {
     return `${segments}||${drop}||${services}`;
 }
 
+interface RouteGroup {
+    key: string;
+    members: number[];
+}
+
+function routeGroupKey(route: RouteExtendedDescriptor): string {
+    const descriptor = route[0];
+    const segments = descriptor[0].map((segment) => {
+        const base = [
+            segment.company,
+            segment.type,
+            segment.startPointName,
+            segment.endPointName,
+            segment.container_owner,
+            segment.container_transfer_terms,
+            segment.container_shipment_terms,
+            segment.effectiveFrom,
+            segment.effectiveTo,
+        ].join("|");
+
+        if ((segment as ISinglePriceSegment).price !== undefined) {
+            const single = segment as ISinglePriceSegment;
+            return `${base}|${single.container?.name ?? ""}|${single.price}|${single.currency}`;
+        }
+
+        const multi = segment as IMultiPriceSegment;
+        const prices = multi.prices
+            .map((price) => `${price.container.name}:${price.value}:${price.currency}`)
+            .sort()
+            .join(",");
+        return `${base}|${prices}`;
+    }).join("~");
+    const drop = descriptor[1] ? `${descriptor[1].price}|${descriptor[1].currency}|${descriptor[1].conversation_percents}` : "";
+
+    return `${segments}||${drop}||${descriptor[2]}||${route[1][3]}||${JSON.stringify(route[1][0])}`;
+}
+
+const groupingEnabled = ref(localStorage.getItem("groupSimilarRoutes") !== "0");
+const expandedGroups = ref<Set<string>>(new Set());
+
+watch(groupingEnabled, (enabled) => {
+    localStorage.setItem("groupSimilarRoutes", enabled ? "1" : "0");
+});
+
+const routeGroups = computed<RouteGroup[]>(() => {
+    const byKey = new Map<string, number[]>();
+    props.routes.forEach((route, index) => {
+        const key = routeGroupKey(route);
+        const members = byKey.get(key);
+        if (members)
+            members.push(index);
+        else
+            byKey.set(key, [index]);
+    });
+    return [...byKey.entries()].map(([key, members]) => ({ key, members }));
+});
+
+function toggleGroup(key: string) {
+    const next = new Set(expandedGroups.value);
+    if (next.has(key))
+        next.delete(key);
+    else
+        next.add(key);
+    expandedGroups.value = next;
+}
+
 watch(areAllRoutesSelected, () => {
     if (quietAllRoutesSelectedChange) quietAllRoutesSelectedChange = false;
     else areAllRoutesSelectedSignalRef.value = !areAllRoutesSelectedSignalRef.value;
@@ -156,15 +222,57 @@ watch(areAllRoutesSelected, () => {
     </div>
 
     <div id="results-direct" class="mt-4" v-if="props.routes.length">
-        <ResultRouteView
-            v-for="(route, index) in props.routes"
-            :key="routeKey(route)"
-            :route="route"
-            @update:single-price="(val: number, segId: number) => updateSinglePrice(val, segId, index)"
-            @update:multi-price="(val: number, segId: number, routeId: number) => updateMultiPrice(val, segId, routeId, index)"
-            @set-selected="(val: boolean) => setIsRouteSelected(val, index)"
-            @update:serviceChecked="(val: boolean, serviceIndex: number) => updateServiceChecked(val, serviceIndex, index)"
-        />
+        <div class="form-check mb-3">
+            <input
+                class="form-check-input"
+                type="checkbox"
+                id="group-similar-routes"
+                v-model="groupingEnabled"
+            >
+            <label class="form-check-label" for="group-similar-routes">Группировать похожие маршруты</label>
+        </div>
+
+        <template v-if="!groupingEnabled">
+            <ResultRouteView
+                v-for="(route, index) in props.routes"
+                :key="routeKey(route)"
+                :route="route"
+                @update:single-price="(val: number, segId: number) => updateSinglePrice(val, segId, index)"
+                @update:multi-price="(val: number, segId: number, routeId: number) => updateMultiPrice(val, segId, routeId, index)"
+                @set-selected="(val: boolean) => setIsRouteSelected(val, index)"
+                @update:serviceChecked="(val: boolean, serviceIndex: number) => updateServiceChecked(val, serviceIndex, index)"
+            />
+        </template>
+        <template v-else>
+            <div v-for="group in routeGroups" :key="group.key">
+                <ResultRouteView
+                    :route="props.routes[group.members[0]]"
+                    @update:single-price="(val: number, segId: number) => updateSinglePrice(val, segId, group.members[0])"
+                    @update:multi-price="(val: number, segId: number, routeId: number) => updateMultiPrice(val, segId, routeId, group.members[0])"
+                    @set-selected="(val: boolean) => setIsRouteSelected(val, group.members[0])"
+                    @update:serviceChecked="(val: boolean, serviceIndex: number) => updateServiceChecked(val, serviceIndex, group.members[0])"
+                />
+                <button
+                    v-if="group.members.length > 1"
+                    type="button"
+                    class="btn btn-link mb-3"
+                    @click="toggleGroup(group.key)"
+                >
+                    {{ expandedGroups.has(group.key) ? "Свернуть похожие" : `Ещё похожие: ${group.members.length - 1}` }}
+                </button>
+                <template v-if="expandedGroups.has(group.key)">
+                    <ResultRouteView
+                        v-for="memberIndex in group.members.slice(1)"
+                        :key="routeKey(props.routes[memberIndex])"
+                        :route="props.routes[memberIndex]"
+                        @update:single-price="(val: number, segId: number) => updateSinglePrice(val, segId, memberIndex)"
+                        @update:multi-price="(val: number, segId: number, routeId: number) => updateMultiPrice(val, segId, routeId, memberIndex)"
+                        @set-selected="(val: boolean) => setIsRouteSelected(val, memberIndex)"
+                        @update:serviceChecked="(val: boolean, serviceIndex: number) => updateServiceChecked(val, serviceIndex, memberIndex)"
+                    />
+                </template>
+            </div>
+        </template>
     </div>
     <div v-else>
         <h5>Не найдены</h5>
