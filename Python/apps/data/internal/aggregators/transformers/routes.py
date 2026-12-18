@@ -60,6 +60,9 @@ def _services_from_segment(route: RouteModel, segment_id: int | str) -> list[Ser
     return [
         ServiceItem(
             segment_id=segment_id,
+            service_id=s.service_id,
+            container_id=s.container_id,
+            vat_included=s.vat_included,
             name=s.service.name,
             description=s.service.description,
             hint=s.service.hint,
