@@ -246,6 +246,14 @@ function reset() {
     useCalculationStatus().reset();
 }
 
+function scrollToForm() {
+    document.getElementById("calculator-form")?.scrollIntoView({ behavior: "smooth" });
+}
+
+function scrollToResults() {
+    resultsElementRef.value?.scrollIntoView({ behavior: "smooth" });
+}
+
 async function saveInPdf() {
     editMode.value = false;
     await nextTick();
@@ -279,7 +287,7 @@ onMounted(() => {
 
 <template>
     <div class="my-5 print-mode--hidden">
-        <div class="card shadow-sm rounded-4 p-4">
+        <div id="calculator-form" class="card shadow-sm rounded-4 p-4">
             <h2 class="mb-4 text-center">Калькулятор маршрутов</h2>
 
             <CalculatorForm
@@ -357,12 +365,27 @@ onMounted(() => {
 
     <hr />
 
-    <div ref="resultsElementRef" class="results" v-if="loading || routesRef">
+    <div ref="resultsElementRef" id="calculator-results" class="results" v-if="loading || routesRef">
         <div class="text-center" v-if="loading"><LoadingSpinner /></div>
         <ResultsWidget v-if="routesRef" :routes="routesRef!" />
     </div>
 
     <CalculationStatusIndicator />
+
+    <nav class="navbar fixed-bottom navbar-light bg-light border-top d-md-none print-mode--hidden">
+        <div class="container-fluid">
+            <button type="button" class="btn btn-outline-primary flex-fill me-2" @click="scrollToForm">Форма</button>
+            <button
+                type="button"
+                class="btn btn-primary flex-fill"
+                :disabled="!routesRef?.length && !loading"
+                @click="scrollToResults"
+            >
+                Результаты
+            </button>
+        </div>
+    </nav>
+    <div class="d-md-none print-mode--hidden" style="height: 4rem"></div>
 </template>
 
 <style scoped>
