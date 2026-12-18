@@ -11,7 +11,7 @@ from shared.orm.container import ContainerType
 from shared.orm.route import ContainerOwner, RouteType
 from shared.orm.setting import SettingType
 
-from .factories import (
+from ...factories import (
     CompanyFactory,
     ContainerFactory,
     DropFactory,
