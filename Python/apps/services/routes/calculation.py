@@ -24,13 +24,36 @@ def _strip_demo_fields(routes: NormalizedRoutes, excluded_fields: Iterable[str] 
                 setattr(segment, field, None)
 
 
+def prefer_requested_container_prices(routes: Iterable[RouteResult], container_type: str) -> None:
+    requested_size = int(container_type[:2])
+    requested_type = container_type[2:]
+    for route in routes:
+        for segment in route.segments:
+            if not segment.prices:
+                continue
+            exact = [
+                price
+                for price in segment.prices
+                if price.container is not None
+                and price.container.size == requested_size
+                and price.container.type.upper() == requested_type
+            ]
+            if exact:
+                segment.prices = exact
+            elif any(
+                price.container is not None and price.container.size == requested_size
+                for price in segment.prices
+            ):
+                segment.container_substituted = True
+
+
 async def _get_routes(
     modul,
     date: datetime.date,
     departure: str | int,
     destination: str | int,
     container_weight: float,
-    container_type: int,
+    container_type: str,
     *,
     head_truck: bool = False,
     tail_truck: bool = False,
@@ -44,11 +67,13 @@ async def _get_routes(
     if not container_ids:
         logger.warning("No matching containers for %s-%s", departure, destination)
         return []
-    return await modul.find_all_paths(
+    routes = list(await modul.find_all_paths(
         date, departure, destination, container_ids,
         head_truck=head_truck,
         tail_truck=tail_truck,
-    )
+    ))
+    prefer_requested_container_prices(routes, container_type)
+    return routes
 
 
 def _build_calculation_coros(request: CalculateFormRequest):
