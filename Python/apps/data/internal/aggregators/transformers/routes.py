@@ -54,6 +54,7 @@ def _segment_from_orm(route: RouteModel) -> RouteSegment:
 
 
 def _services_from_segment(route: RouteModel, segment_id: int | str) -> list[ServiceItem]:
+    conversation_percents = route.prices[0].conversation_percents if route.prices else 0.0
     return [
         ServiceItem(
             segment_id=segment_id,
@@ -64,6 +65,7 @@ def _services_from_segment(route: RouteModel, segment_id: int | str) -> list[Ser
             price=s.price,
             checked=s.service.default,
             mandatory=s.service.mandatory,
+            conversation_percents=conversation_percents or 0.0,
         )
         for s in route.services
     ]

@@ -67,10 +67,19 @@ drop need not cover the whole validity of the routes).
 
 ## Container filtering
 
-The user picks a size (20/40 ft) and a cargo weight. Containers whose size
-matches and whose weight range contains the weight are candidates (type
-DC/HC does not filter). Prices are looked up per container; a route
-without a price for the requested container is not returned.
+The user picks a container type (`20DC`, `40DC`, `40HC`; legacy size-only
+values `20`/`40` normalize to `20DC`/`40HC`) and a cargo weight.
+Containers whose size and type match and whose weight range contains
+the weight are candidates. Prices are looked up per container; a route
+without a price for the requested container still returns, with an
+empty price list on the segment — the UI marks it as having no base
+price instead of hiding it.
+
+For a `40DC` request with no direct DC candidate, HC containers are
+used as a fallback. When a route carries both exact-type and fallback
+prices, only the exact-type prices are kept; when only fallback prices
+exist, the segment is marked `container_substituted` so the card (and
+the letter) can show the requested and actual types separately.
 
 ## Services
 
@@ -78,6 +87,19 @@ Each route collects extra services (security, insurance, etc.), either
 general (all containers) or container-specific. Filtering happens after
 the DB query: only general services and services for the requested
 containers survive.
+
+Service price states are distinct and never collapsed into each other:
+
+- an explicit `0` is a real zero price and stays on the route;
+- a missing price or currency stays unknown (`None`) — no value is
+  invented at load time, on the card, or in the total;
+- a service included in the main tariff (`included`, from FESCO
+  `InclMainServicePrice`) is shown but never charged again.
+
+At the shared boundary of two weight buckets (20DC at exactly 24t) the
+closing bucket wins, so a bucketed service such as guard is charged
+once. A service in roubles carries the same `conversation_percents` as
+its leg.
 
 ## Deduplication and expired routes
 
@@ -99,6 +121,22 @@ Each route carries: segments (carrier, type, dates, points, prices per
 container, transshipment/loading conditions), a flat services list (name,
 description, price, currency, mandatory, default-selected), the drop-off
 when found, and the expired flag.
+
+## Completeness and ordering
+
+The calculator classifies every route before sorting:
+
+1. `complete` — every segment has a base price and every charged
+   service has a known price and currency;
+2. `incomplete` — the base price is known, but at least one charged
+   service is unknown (switching that service off completes the route);
+3. `no_base_price` — at least one segment has no price for the
+   requested container.
+
+Results sort by that group first and by the with-conversion total
+within each group. The known part of an incomplete total is still
+shown; the card names exactly what is missing. Toggling a service
+recomputes the classification.
 
 ## Feature flags
 
