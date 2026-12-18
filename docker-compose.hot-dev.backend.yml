@@ -112,6 +112,24 @@ services:
       - "./Python/apps/services/:/workspace/services/:ro"
       - "./Python/apps/shared/:/workspace/shared/:ro"
       - "./resources/:/workspace/resources/:rw"
+  vkbot:
+    extends:
+      service: vkbot
+      file: docker-compose.yml
+    volumes:
+      - "./Python/apps/entrypoints/vk_bot/:/workspace/entrypoints/vk_bot/:ro"
+      - "./Python/apps/entrypoints/user/:/workspace/entrypoints/user/:ro"
+      - "./Python/apps/data/:/workspace/data/:ro"
+      - "./Python/apps/services/:/workspace/services/:ro"
+      - "./Python/apps/shared/:/workspace/shared/:ro"
+      - "./resources/:/workspace/resources/:rw"
+    command:
+      - "entrypoints.vk_bot.main:app"
+      - "--host"
+      - "0.0.0.0"
+      - "--port"
+      - "8090"
+      - "--reload"
 
   ### PROXY
   reverseproxy:
@@ -124,6 +142,8 @@ services:
       auth:
         condition: service_started
       backadmin:
+        condition: service_started
+      vkbot:
         condition: service_started
     volumes:
       - "./config/nginx/conf/nginx-dev-backend.conf.template:/etc/nginx/templates/default.conf.template:ro"
