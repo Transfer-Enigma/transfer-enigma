@@ -281,8 +281,10 @@ letter (see Client letter) using the user's saved per-article profit
 (`/profit sea=100usd rail=50rub ...`, persisted per VK user).
 Access is limited to the allowlist in `VK_BOT_ALLOWED_USER_IDS` and to
 private messages only — group chats are ignored. Dialogue state lives
-in Redis for one hour. Door delivery, alternative ports and SOC
-rental are not exposed in the bot dialogue yet (defaults off).
+in Redis for one hour. Door delivery, alternative-port search and SOC
+rental (with usage days) are dialogue options switched by phrases
+(«до двери», «через альтернативные порты», «аренда soc … дней») and
+defaults stay off.
 
 ## Feature flags
 

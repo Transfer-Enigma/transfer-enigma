@@ -1,10 +1,16 @@
 import datetime
 from unittest.mock import AsyncMock, patch
 
+from fastapi.testclient import TestClient
+
 import pytest
 from entrypoints.vk_bot import main as vk_main
-from entrypoints.vk_bot.dialogue import BotDialog, missing_fields, parse_message, parse_profit_command
-from fastapi.testclient import TestClient
+from entrypoints.vk_bot.dialogue import (
+    BotDialog,
+    missing_fields,
+    parse_message,
+    parse_profit_command,
+)
 from shared.models.letter import LetterProfitInput
 from shared.models.route_entities import ContainerItem, PriceItem, RouteResult, RouteSegment
 
@@ -36,6 +42,15 @@ def test_parse_profit_command():
     updates = parse_profit_command("/profit sea=100usd rail=50rub")
 
     assert updates == {"sea": (100.0, "USD"), "rail": (50.0, "RUB")}
+
+
+def test_parse_option_phrases():
+    parsed = parse_message("до двери, через альтернативные порты, аренда soc 15 дней", TODAY)
+
+    assert parsed.door_delivery is True
+    assert parsed.via_alternative_ports is True
+    assert parsed.container_rental is True
+    assert parsed.rental_usage_days == 15
 
 
 def test_missing_fields_and_summary():
@@ -76,7 +91,7 @@ async def test_dialogue_flow_to_letter():
     async def fake_save(user_id: int, dialog: BotDialog) -> None:
         stored[user_id] = dialog
 
-    async def fake_resolve(query: str, dispatch_date, kind: str):
+    async def fake_resolve(query: str, dispatch_date, kind: str, departure_ids=([], [])):
         if "alpha" in query.lower():
             return [1], [], "Alpha"
         if "beta" in query.lower():

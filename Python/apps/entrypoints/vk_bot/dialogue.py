@@ -20,6 +20,10 @@ class BotDialog:
     cargo_weight: float | None = None
     dispatch_date: str | None = None
     cargo_codes: list[str] = field(default_factory=list)
+    door_delivery: bool = False
+    via_alternative_ports: bool = False
+    container_rental: bool = False
+    rental_usage_days: int | None = None
     stage: str = "collecting"
     candidates: list[dict] = field(default_factory=list)
 
@@ -35,12 +39,16 @@ class BotDialog:
             "cargo_weight": self.cargo_weight,
             "dispatch_date": self.dispatch_date,
             "cargo_codes": self.cargo_codes,
+            "door_delivery": self.door_delivery,
+            "via_alternative_ports": self.via_alternative_ports,
+            "container_rental": self.container_rental,
+            "rental_usage_days": self.rental_usage_days,
             "stage": self.stage,
             "candidates": self.candidates,
         }
 
     @classmethod
-    def from_dict(cls, data: dict) -> "BotDialog":
+    def from_dict(cls, data: dict) -> BotDialog:
         return cls(
             origin_name=data.get("origin_name"),
             origin_internal_ids=list(data.get("origin_internal_ids") or []),
@@ -52,6 +60,10 @@ class BotDialog:
             cargo_weight=data.get("cargo_weight"),
             dispatch_date=data.get("dispatch_date"),
             cargo_codes=list(data.get("cargo_codes") or []),
+            door_delivery=bool(data.get("door_delivery")),
+            via_alternative_ports=bool(data.get("via_alternative_ports")),
+            container_rental=bool(data.get("container_rental")),
+            rental_usage_days=data.get("rental_usage_days"),
             stage=data.get("stage") or "collecting",
             candidates=list(data.get("candidates") or []),
         )
@@ -65,6 +77,10 @@ class ParsedMessage:
     cargo_weight: float | None = None
     dispatch_date: str | None = None
     cargo_codes: list[str] | None = None
+    door_delivery: bool | None = None
+    via_alternative_ports: bool | None = None
+    container_rental: bool | None = None
+    rental_usage_days: int | None = None
     skip_date: bool = False
     selection: list[int] | None = None
     confirmed: bool = False
@@ -86,6 +102,78 @@ def _labelled_value(text: str, labels: tuple[str, ...], stop_labels: tuple[str, 
     return None
 
 
+def _parse_container(lowered: str) -> str | None:
+    container_match = re.search(r"(20|40)\s*['’]?\s*(dc|hc)?", lowered)
+    if not container_match:
+        return None
+    size, kind = container_match.group(1), container_match.group(2)
+    if size == "20":
+        return "20DC"
+    return "40DC" if kind == "dc" else "40HC"
+
+
+def _parse_weight(lowered: str) -> float | None:
+    weight_match = re.search(r"(\d+(?:[.,]\d+)?)\s*(кг|kg|т(?:онн[ауы]?)?\b|t\b)", lowered)
+    if not weight_match:
+        return None
+    value = float(weight_match.group(1).replace(",", "."))
+    return value / 1000 if weight_match.group(2) in ("кг", "kg") else value
+
+
+def _parse_date(text: str, lowered: str, today: datetime.date) -> tuple[str | None, bool]:
+    date_match = re.search(r"(\d{4})-(\d{2})-(\d{2})", text) or re.search(r"(\d{2})\.(\d{2})\.(\d{4})", text)
+    if date_match:
+        parts = [int(part) for part in date_match.groups()]
+        try:
+            parsed_date = (
+                datetime.date(parts[0], parts[1], parts[2])
+                if len(date_match.group(1)) == 4
+                else datetime.date(parts[2], parts[1], parts[0])
+            )
+            return parsed_date.isoformat(), False
+        except ValueError:
+            return None, False
+    if "завтра" in lowered:
+        return (today + datetime.timedelta(days=1)).isoformat(), False
+    if "сегодня" in lowered:
+        return today.isoformat(), False
+    return None, "пропустить" in lowered or "skip" in lowered
+
+
+def _parse_options(lowered: str, parsed: ParsedMessage) -> None:
+    if "без двери" in lowered:
+        parsed.door_delivery = False
+    elif "до двери" in lowered or "door" in lowered:
+        parsed.door_delivery = True
+
+    if "без альтернатив" in lowered:
+        parsed.via_alternative_ports = False
+    elif "альтернативн" in lowered:
+        parsed.via_alternative_ports = True
+
+    if "без аренды" in lowered:
+        parsed.container_rental = False
+    elif "аренда" in lowered or "soc" in lowered:
+        parsed.container_rental = True
+
+    rental_days_match = re.search(r"аренд\w*[^0-9]{0,24}(\d+)\s*(?:дн|days?)", lowered) or re.search(
+        r"(\d+)\s*(?:дн|days?)[^0-9]{0,24}аренд", lowered
+    )
+    if rental_days_match:
+        parsed.rental_usage_days = int(rental_days_match.group(1))
+
+
+def _parse_codes(text: str) -> list[str] | None:
+    codes_match = re.search(r"(?:коды|tn ved|hs)\s*[:\-]?\s*(.+)$", text, flags=re.IGNORECASE)
+    if not codes_match:
+        return None
+    return [
+        token.replace(".", "").strip()
+        for token in re.split(r"[,\s;]+", codes_match.group(1))
+        if token.replace(".", "").strip().isdigit()
+    ]
+
+
 def parse_message(text: str, today: datetime.date) -> ParsedMessage:
     lowered = text.lower().strip()
     parsed = ParsedMessage()
@@ -105,48 +193,11 @@ def parse_message(text: str, today: datetime.date) -> ParsedMessage:
     stop_labels = ("откуда", "куда", "from", "to", "вес", "контейнер", "контейнерa", "дата", "коды", "weight", "date")
     parsed.origin_query = _labelled_value(text, ("откуда", "from"), ("куда", "to") + stop_labels[2:])
     parsed.destination_query = _labelled_value(text, ("куда", "to"), stop_labels)
-
-    container_match = re.search(r"(20|40)\s*['’]?\s*(dc|hc)?", lowered)
-    if container_match:
-        size, kind = container_match.group(1), container_match.group(2)
-        if size == "20":
-            parsed.container_type = "20DC"
-        elif kind == "dc":
-            parsed.container_type = "40DC"
-        else:
-            parsed.container_type = "40HC"
-
-    weight_match = re.search(r"(\d+(?:[.,]\d+)?)\s*(кг|kg|т(?:онн[ауы]?)?\b|t\b)", lowered)
-    if weight_match:
-        value = float(weight_match.group(1).replace(",", "."))
-        parsed.cargo_weight = value / 1000 if weight_match.group(2) in ("кг", "kg") else value
-
-    date_match = re.search(r"(\d{4})-(\d{2})-(\d{2})", text) or re.search(r"(\d{2})\.(\d{2})\.(\d{4})", text)
-    if date_match:
-        parts = [int(part) for part in date_match.groups()]
-        try:
-            parsed.dispatch_date = (
-                datetime.date(parts[0], parts[1], parts[2]).isoformat()
-                if len(date_match.group(1)) == 4
-                else datetime.date(parts[2], parts[1], parts[0]).isoformat()
-            )
-        except ValueError:
-            parsed.dispatch_date = None
-    elif "завтра" in lowered:
-        parsed.dispatch_date = (today + datetime.timedelta(days=1)).isoformat()
-    elif "сегодня" in lowered:
-        parsed.dispatch_date = today.isoformat()
-    elif "пропустить" in lowered or "skip" in lowered:
-        parsed.skip_date = True
-
-    codes_match = re.search(r"(?:коды|tn ved|hs)\s*[:\-]?\s*(.+)$", text, flags=re.IGNORECASE)
-    if codes_match:
-        parsed.cargo_codes = [
-            token.replace(".", "").strip()
-            for token in re.split(r"[,\s;]+", codes_match.group(1))
-            if token.replace(".", "").strip().isdigit()
-        ]
-
+    parsed.container_type = _parse_container(lowered)
+    parsed.cargo_weight = _parse_weight(lowered)
+    parsed.dispatch_date, parsed.skip_date = _parse_date(text, lowered, today)
+    _parse_options(lowered, parsed)
+    parsed.cargo_codes = _parse_codes(text)
     return parsed
 
 
@@ -184,4 +235,11 @@ def summary(dialog: BotDialog) -> str:
     lines.append(f"Вес: {dialog.cargo_weight} т" if dialog.cargo_weight is not None else "Вес: —")
     lines.append(f"Дата: {dialog.dispatch_date or '—'}")
     lines.append(f"Коды груза: {', '.join(dialog.cargo_codes) if dialog.cargo_codes else 'нет'}")
+    if dialog.door_delivery:
+        lines.append("До двери: да")
+    if dialog.via_alternative_ports:
+        lines.append("Через альтернативные порты: да")
+    if dialog.container_rental:
+        days = f", {dialog.rental_usage_days} дн." if dialog.rental_usage_days is not None else ""
+        lines.append(f"Аренда SOC: да{days}")
     return "\n".join(lines)
