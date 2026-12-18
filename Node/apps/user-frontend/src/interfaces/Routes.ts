@@ -41,6 +41,7 @@ interface ISegment {
     container_transfer_terms: string;
     container_shipment_terms: string;
     container_substituted?: boolean;
+    arrived_via_alternative_port?: boolean;
 
     comment?: string;
     timetable?: string;
