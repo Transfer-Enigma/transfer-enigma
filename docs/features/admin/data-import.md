@@ -37,7 +37,9 @@ Currency codes are stored UPPERCASE; the loader normalizes at write time
 
 - Route prices: stripped and uppercased; empty defaults to `USD` for SEA
   and `РУБ` for RAIL/TRUCK.
-- Service prices: uppercased, default `USD`.
+- Service prices: uppercased; a missing currency stays unknown (no
+  invented default), and an empty price loads as unknown instead of
+  dropping the service.
 - Drop-off currency is hardcoded `USD` (never read from the sheet).
 
 ## Synonyms sheet

@@ -166,17 +166,16 @@ def create_route_service(
 
     currency = nan_to_none_mapper(row[currency_column])
     price = nan_to_none_mapper(row[price_column])
-    if not price:
-        return
 
-    currency = str(currency or "").strip().upper() or "USD"
+    currency = str(currency).strip().upper() if currency else None
+    price = float(price) if price not in (None, "") else None
 
     return ServicePriceModel(
         route=route,
         service=service,
         container=container,
         currency=currency,
-        price=float(price),
+        price=price,
     )
 
 
@@ -220,7 +219,7 @@ def create_route(  # noqa: C901
             row[fc.sea_40hc],
         )))
 
-        if not any(sea_prices):
+        if all(price is None for price in sea_prices):
             raise NoPriceInRouteException
 
     elif route_type is RouteType.RAIL:
@@ -230,7 +229,7 @@ def create_route(  # noqa: C901
             row[fc.rail_40hc],
         )))
 
-        if not any(rail_prices):
+        if all(price is None for price in rail_prices):
             raise NoPriceInRouteException
 
     elif route_type is RouteType.TRUCK:
@@ -239,7 +238,7 @@ def create_route(  # noqa: C901
             row[fc.truck_40hc],
         )))
 
-        if not any(truck_prices):
+        if all(price is None for price in truck_prices):
             raise NoPriceInRouteException
 
     else:
