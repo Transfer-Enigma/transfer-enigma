@@ -24,6 +24,10 @@ def _strip_demo_fields(routes: NormalizedRoutes, excluded_fields: Iterable[str] 
                 setattr(segment, field, None)
 
 
+def _priced_segment_count(route: RouteResult) -> int:
+    return sum(1 for segment in route.segments if segment.prices)
+
+
 def _exact_segment_count(route: RouteResult, requested_size: int, requested_type: str) -> int:
     return sum(
         1
@@ -86,10 +90,14 @@ def prefer_requested_container_prices(
         if current is None:
             best_by_key[key] = route
             order.append(key)
-        elif _exact_segment_count(route, requested_size, requested_type) > _exact_segment_count(
-            current, requested_size, requested_type
-        ):
-            best_by_key[key] = route
+        else:
+            route_exact = _exact_segment_count(route, requested_size, requested_type)
+            current_exact = _exact_segment_count(current, requested_size, requested_type)
+            if route_exact > current_exact or (
+                route_exact == current_exact
+                and _priced_segment_count(route) > _priced_segment_count(current)
+            ):
+                best_by_key[key] = route
 
     deduped = [best_by_key[key] for key in order]
     if isinstance(routes, list):

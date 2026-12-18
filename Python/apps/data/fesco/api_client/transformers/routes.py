@@ -57,7 +57,7 @@ def transform_route(route: dict) -> RouteResult:
     segments: list[RouteSegment] = []
 
     for segm in route.get("Segments", []):
-        cont_data = segm.get("Containers", [{}])[0]
+        cont_data = (segm.get("Containers") or [{}])[0]
         seg_type = _segment_types.get(segm.get("SegmentType"))
 
         seg = RouteSegment(
@@ -73,10 +73,10 @@ def transform_route(route: dict) -> RouteResult:
             container_transfer_terms=route["BeginCond"] + route["FinishCond"] if seg_type == "sea" else None,
             container_owner="COC",
             prices=[PriceItem(
-                value=cont_data.get("Price", 0),
+                value=cont_data["Price"],
                 currency=_check_currency(cont_data.get("Currency", "USD")),
                 container=container_descriptor,
-            )],
+            )] if cont_data.get("Price") is not None else [],
         )
         segments.append(seg)
 

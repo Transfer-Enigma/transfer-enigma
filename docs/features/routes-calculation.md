@@ -71,7 +71,9 @@ The user picks a container type (`20DC`, `40DC`, `40HC`; legacy size-only
 values `20`/`40` normalize to `20DC`/`40HC`) and a cargo weight.
 Containers whose size and type match and whose weight range contains
 the weight are candidates. Prices are looked up per container; a route
-without a price for the requested container is not returned.
+without a price for the requested container still returns, with an
+empty price list on the segment — the UI marks it as having no base
+price instead of hiding it.
 
 For a `40DC` request both DC and HC containers are candidates, so an
 HC-only route still matches after a 40DC container enters the catalog
@@ -95,8 +97,7 @@ Service price states are distinct and never collapsed into each other:
 - an explicit `0` is a real zero price and stays on the route;
 - a missing price or currency stays unknown (`None`) — no value is
   invented at load time or on the card, and the service is not added
-  to the total (marking totals with unknown services as incomplete
-  is the next PR in the stack);
+  to the total;
 - a service included in the main tariff (`included`, from FESCO
   `InclMainServicePrice`) is shown but never charged again.
 

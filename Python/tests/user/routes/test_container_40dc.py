@@ -160,6 +160,19 @@ def test_prefer_requested_deduplicates_fesco_dc_hc_pair():
     assert dc_route.segments[0].container_substituted is False
 
 
+def test_prefer_requested_prefers_priced_hc_over_empty_on_exact_tie():
+    empty_route = RouteResult(segments=[_segment_with_prices([])])
+    hc_route = RouteResult(segments=[_segment_with_prices([_price("HC", 90.0)])])
+    routes = [empty_route, hc_route]
+
+    result = prefer_requested_container_prices(routes, "40DC")
+
+    assert result == [hc_route]
+    assert routes == [hc_route]
+    assert [p.value for p in hc_route.segments[0].prices] == [90.0]
+    assert hc_route.segments[0].container_substituted is True
+
+
 def _fields_config() -> SimpleNamespace:
     return SimpleNamespace(
         container_transfer_terms="ctt",

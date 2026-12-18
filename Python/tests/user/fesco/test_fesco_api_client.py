@@ -389,6 +389,62 @@ class TestTransformRoute:
 
         assert result.segments[0].type is None
 
+    @pytest.mark.parametrize(
+        "containers",
+        [
+            [],
+            None,
+            [{}],
+            [{"Currency": "USD"}],
+            [{"Price": None, "Currency": "USD"}],
+        ],
+    )
+    def test_segment_without_price_returns_no_prices(self, containers):
+        route = _fesco_route(containers)
+        result = transform_route(route)
+
+        assert result.segments[0].prices == []
+
+    def test_segment_without_containers_key_returns_no_prices(self):
+        route = _fesco_route([])
+        del route["Segments"][0]["Containers"]
+
+        result = transform_route(route)
+
+        assert result.segments[0].prices == []
+
+    def test_segment_with_zero_price_returns_zero_price_item(self):
+        route = _fesco_route([{"Price": 0, "Currency": "USD"}])
+        result = transform_route(route)
+
+        assert len(result.segments[0].prices) == 1
+        assert result.segments[0].prices[0].value == 0
+        assert result.segments[0].prices[0].currency == "USD"
+
+
+def _fesco_route(segment_containers) -> dict:
+    return {
+        "DateFrom": "2024-01-01T00:00:00",
+        "DateTo": "2024-12-31T00:00:00",
+        "BeginCond": "",
+        "FinishCond": "",
+        "Containers": [
+            {"ContainerCode": "C1", "ContainerNameEng": "(20'DC) 0-28t"}
+        ],
+        "Services": [],
+        "Segments": [
+            {
+                "SegmentUID": "s1",
+                "SegmentType": 1,
+                "BeginCountryName": "RU",
+                "BeginLocName": "A",
+                "FinishCountryName": "RU",
+                "FinishLocName": "B",
+                "Containers": segment_containers,
+            }
+        ],
+    }
+
 
 class TestTransformRoutes:
     def test_multiple_routes(self):
