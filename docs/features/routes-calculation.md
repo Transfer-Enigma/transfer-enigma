@@ -67,10 +67,17 @@ drop need not cover the whole validity of the routes).
 
 ## Container filtering
 
-The user picks a size (20/40 ft) and a cargo weight. Containers whose size
-matches and whose weight range contains the weight are candidates (type
-DC/HC does not filter). Prices are looked up per container; a route
+The user picks a container type (`20DC`, `40DC`, `40HC`; legacy size-only
+values `20`/`40` normalize to `20DC`/`40HC`) and a cargo weight.
+Containers whose size and type match and whose weight range contains
+the weight are candidates. Prices are looked up per container; a route
 without a price for the requested container is not returned.
+
+For a `40DC` request with no direct DC candidate, HC containers are
+used as a fallback. When a route carries both exact-type and fallback
+prices, only the exact-type prices are kept; when only fallback prices
+exist, the segment is marked `container_substituted` so the card (and
+the letter) can show the requested and actual types separately.
 
 ## Services
 

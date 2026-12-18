@@ -43,6 +43,12 @@ class UploaderFieldsConfig(BaseModel):
     truck_20dc_currency: str
     truck_40hc: str
     truck_40hc_currency: str
+    sea_40dc: str = ""
+    sea_40dc_currency: str = ""
+    rail_40dc: str = ""
+    rail_40dc_currency: str = ""
+    truck_40dc: str = ""
+    truck_40dc_currency: str = ""
     drop20: str
     drop40: str
 
@@ -80,8 +86,8 @@ class UploaderFieldsConfig(BaseModel):
         "tao",
         "prr",
     }
-    services_with_container: dict[str, tuple[int, int, int]] = {
-        "guard20_24": (20, 0, 24),
-        "guard20_28": (20, 24, 28),
-        "guard40": (40, 0, 28),
+    services_with_container: dict[str, tuple[int, str, int, int]] = {
+        "guard20_24": (20, "DC", 0, 24),
+        "guard20_28": (20, "DC", 24, 28),
+        "guard40": (40, "HC", 0, 28),
     }
