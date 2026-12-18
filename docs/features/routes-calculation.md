@@ -1,0 +1,209 @@
+# Route Calculation
+
+How internal routes are assembled, matched, and returned. Orchestration
+lives in `services/routes/calculation.py`; the search itself is
+`find_all_paths()` in `data/internal/aggregators/routes.py`, built with the
+Query Domain (last section).
+
+## Route types
+
+1. **Rail**: direct rail between two points.
+2. **Sea**: direct sea between two ports.
+3. **Sea+Rail**: sea leg to a transshipment port, then a rail leg to the
+   destination.
+
+TRUCK legs can be prepended/appended (see Feature flags and Truck rules).
+
+## Direct routes
+
+A direct route (SEA or RAIL) must match the requested type, start point,
+end point, and contain the requested date in its validity range. Routes
+with an embedded drop-off are excluded here: they are assembled only as
+part of combined routes.
+
+## Sea+Rail assembly
+
+The system pairs a sea segment (departure point to transshipment port)
+with a rail segment (same port to destination), both valid on the
+requested date. If the sea route has a drop-off point, the rail leg must
+end exactly there.
+
+Example: Shanghai to Moscow on 15.06.2026 pairs Shanghai to Vladivostok by
+sea with Vladivostok to Moscow by rail, when both are valid on that date.
+
+### Container owner compatibility (COC / SOC)
+
+COC is a carrier-owned container; SOC is a shipper-owned container. The
+pair is compatible only if:
+
+| Sea company | Rail company | Rail `container_owner` | Compatible |
+|---|---|---|---|
+| FESCO | FESCO | COC | yes: same company |
+| FESCO | other | COC | no: different companies, COC not allowed |
+| FESCO | other | SOC | yes: SOC allowed |
+| FESCO | FESCO | SOC | yes: SOC matches any company |
+
+### Through routes (`is_through`)
+
+`is_through` marks a segment sold under one company's through tariff:
+
+- Both segments not through: companies may differ (assembled route).
+- At least one segment through: the companies must match.
+
+## Drop-off
+
+A combined Sea+Rail route is shown **only if** drop-off information exists
+(bugs #131, #132), by one of:
+
+1. Embedded: `dropp_off_point_id` is set on the sea route, or
+2. Found in the `drop` table.
+
+Neither: the combined route is not returned at all.
+
+A `drop` row matches when: its company is the sea carrier, its points are
+the rail leg's start and end, its container is the priced container, and
+the requested date falls inside `effective_from` to `effective_to` (the
+drop need not cover the whole validity of the routes).
+
+## Container filtering
+
+The user picks a size (20/40 ft) and a cargo weight. Containers whose size
+matches and whose weight range contains the weight are candidates (type
+DC/HC does not filter). Prices are looked up per container; a route
+without a price for the requested container is not returned.
+
+## Services
+
+Each route collects extra services (security, insurance, etc.), either
+general (all containers) or container-specific. Filtering happens after
+the DB query: only general services and services for the requested
+containers survive.
+
+## Deduplication and expired routes
+
+- The same route can be produced many times (price x service combinations);
+  results collapse by route id, first occurrence wins.
+- A route whose validity already ended is still returned, flagged as
+  possibly invalid; if any segment of a combined route is expired, the
+  whole route is flagged.
+
+## Parallel flows
+
+Direct rail, direct sea, and combined sea+rail searches run in parallel
+(with TRUCK variants when the flags below allow). A flow that fails is
+ignored; the others still return results.
+
+## Result shape
+
+Each route carries: segments (carrier, type, dates, points, prices per
+container, transshipment/loading conditions), a flat services list (name,
+description, price, currency, mandatory, default-selected), the drop-off
+when found, and the expired flag.
+
+## Feature flags
+
+DB-backed settings in group `feature-flag`, read in `find_all_paths()` via
+`_flags` and `get_setting_cached`. Definitions live in
+`shared/setting_definitions.py` and are seeded by the initializer; a
+missing setting or unavailable cache falls back to the default.
+
+| Setting | Type | Default | Effect |
+|---|---|---|---|
+| `hide-sea-soc` | BOOL | `false` | Exclude sea segments with `container_owner == SOC` from SQL (direct SEA and sea+rail) |
+| `rail-direct` | BOOL | `true` | Enable direct RAIL |
+| `sea-direct` | BOOL | `true` | Enable direct SEA |
+| `sea-rail` | BOOL | `true` | Enable SEA to RAIL combined |
+| `rail-sea` | BOOL | `false` | Enable RAIL to SEA combined (not production-ready) |
+| `head-truck` | BOOL | `true` | Prepend a TRUCK leg via `truck_start_point_id` |
+| `tail-truck` | BOOL | `true` | Append a TRUCK leg via `truck_end_point_id` |
+| `demo-excluded-fields` | JSON | `["company"]` | Fields blurred for demo users (read outside route search) |
+
+## Truck connection rules
+
+In `data/internal/aggregators/routes.py`:
+
+- `_connect_segments(prev, curr)`: `prev.end_point == curr.start_point`.
+- `_connect_segments_reversed(curr, next)`: `curr.end_point == next.start_point`,
+  via `prepend_segment()`.
+- Head truck: `_attach_head_trucks` prepends via the reversed rule; tail
+  truck: `_attach_tail_trucks` appends via the forward rule.
+- `_connect_rail` requires an SOC rail leg or matching company + COC.
+- "Without delivery" button: `build_queries` copies base queries before
+  attaching trucks and returns base + truck variants; the frontend hides
+  TRUCK segments to show base routes.
+
+## Query Domain
+
+Declarative SQLAlchemy `Select` builder for multi-segment route queries,
+wired into `aggregators/routes.py` (replaced raw SQL builders). Package:
+`Python/apps/data/internal/query_domain/`.
+
+| File | Exports |
+|---|---|
+| `__init__.py` | `RouteBuilder`, `Segment`, `DropOff` |
+| `expr.py` | `ColumnRef`, `PriceRef`, `Condition`, `Connector` |
+| `segment.py` | `Segment` |
+| `drop_off.py` | `DropOff` |
+| `builder.py` | `RouteBuilder` |
+
+### Concepts
+
+- `ColumnRef`: a column reference. Created implicitly by attribute access
+  on `Segment`/`DropOff` via `__getattr__` and `_COLUMN_MAP` (domain name
+  to DB column). `_id` columns are hidden behind relationship names
+  (`company` means `company_id`). Methods return `Condition` nodes:
+  `equals`, `not_equals`, `not_`, `not_null`, `null`, `in_`, `lte`, `gte`.
+- `Condition`: AST node (`op`, `left`, `right`, `operand`, `operands`):
+  unary (`not`, `is_not_null`, `is_null`), binary (`eq`, `in`, `lte`,
+  `gte`), n-ary (`and`, `or`). Compose with `Connector.and_` / `or_`.
+- `Segment`: a route-table segment. Constructor accepts a `RouteType`
+  enum or a string (`Segment(_type="SEA")`); `auto_services` defaults to
+  `False`. All route columns are reachable by domain name.
+- `DropOff`: a `drop` table row. `exists()` is `id.not_null()`: asserts
+  the joined drop row exists.
+- `PriceRef`: price-table columns for a segment; exposes `.container`.
+
+### RouteBuilder API
+
+```python
+builder = RouteBuilder(date)  # date for range filtering
+```
+
+Chainable setters (singular and plural variants): `set_containers` /
+`set_container`, `set_start_point(s)`, `set_end_point(s)`,
+`set_companies` / `set_company`.
+
+Segment management:
+
+- `set_base_segment(segment, copy=True)`: set the first segment.
+- `add_segment(segment, conditions=[...])`: append with edge conditions
+  (the JOIN to the previous segment); `prepend_segment` inserts at the
+  front. With no previous segment, conditions become global WHERE.
+- `add_condition(cond)`: global WHERE condition.
+- `add_drop_off(drop, conditions=[...])`: LEFT JOIN the drop table.
+- `copy()`: shallow clone; segments, conditions, and drops copied by value.
+
+`build()` takes no arguments: every call creates fresh aliases (no
+pre-compilation), resolves conditions to SQL, joins segments and their
+prices/services, LEFT JOINs drops, applies type/date/point/company
+filters, orders by `effective_to DESC`, and eager-loads `start_point`,
+`end_point`, `company`, `prices -> container`, `services`. Call
+`.unique()` on the result when `prices` was `contains_eager` loaded.
+
+### Usage sketch
+
+```python
+def _connect_sea_rail(q, prev, curr):  # prev: sea, curr: rail
+    q.add_segment(curr, conditions=[
+        prev.end_point.equals(curr.start_point),
+        Connector.or_(
+            Connector.and_(curr.is_through.not_(), prev.is_through.not_()),
+            prev.company.equals(curr.company)),
+        Connector.or_(
+            curr.container_owner.equals(ContainerOwner.SOC),
+            Connector.and_(prev.company.equals(curr.company),
+                           curr.container_owner.equals(ContainerOwner.COC))),
+    ])
+```
+
+Tests: `tests/test_query_domain_*.py`.

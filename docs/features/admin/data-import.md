@@ -1,0 +1,50 @@
+# Admin Data Import
+
+Importing routes (and point synonyms) from Google Sheets or an uploaded
+XLSX: `POST /admin/api/data/update-from-gsheets*` in
+`entrypoints/admin/api/routes_loading.py`. Pipeline in
+`services/routes_loading/`: `processor.py` (dataframe cleanup, defaults,
+point/service sheets), `detail/uploader.py` (ORM creation:
+`create_route`, `create_route_service`, `create_dropp`, `load_synonyms`),
+`detail/helpers.py` (date/number helpers), `errors_parser.py` (warning
+rendering).
+
+## Date normalization (single point)
+
+`format_date()` in `detail/helpers.py` normalizes the validity start/end
+columns:
+
+- `datetime` / `date` / `pandas.Timestamp` cells become `YYYY-MM-DD`
+  (time part cut). This matters because the XLSX path (`pandas.read_excel`)
+  yields real `Timestamp` objects, while Google Sheets yields strings.
+- Strings: ISO, `DD.MM.YYYY`, `DD-Mon-YY`, `DD.Mon` (current year).
+- Unknown/invalid: `None`; the row is dropped with an
+  `UnsupportedDateFormat` warning.
+
+Two traps:
+
+- Never pass a `Timestamp` to `date.fromisoformat()` (raises `TypeError`,
+  escapes `except ValueError`, becomes a 500) and never rely on
+  `str(timestamp)` (`"2026-10-12 00:00:00"` does not parse: rows would be
+  silently dropped).
+- `dtype=str` in `read_excel` is not a fix: it breaks numeric columns and
+  `is_through` (`bool("0")` is `True`).
+
+## Currencies in the loader
+
+Currency codes are stored UPPERCASE; the loader normalizes at write time
+(`entrypoints/admin/service/routes_loading/detail/uploader.py`):
+
+- Route prices: stripped and uppercased; empty defaults to `USD` for SEA
+  and `РУБ` for RAIL/TRUCK.
+- Service prices: uppercased, default `USD`.
+- Drop-off currency is hardcoded `USD` (never read from the sheet).
+
+## Synonyms sheet
+
+The same import can load point synonyms from a single worksheet; format,
+validation, and upsert rules are in
+[`../point-synonyms.md`](../point-synonyms.md). In short: "optional" means
+unset only; a configured-but-missing sheet fails the whole import with
+503, and invalid rows surface as `InvalidSynonymRow` warnings with sheet
+row numbers.
