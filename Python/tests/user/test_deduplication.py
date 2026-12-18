@@ -7,7 +7,7 @@ from shared.database import Database
 from shared.orm.container import ContainerType
 from shared.orm.route import ContainerOwner, RouteType
 
-from .factories import CompanyFactory, ContainerFactory, PointFactory, PriceFactory, RouteFactory
+from ..factories import CompanyFactory, ContainerFactory, PointFactory, PriceFactory, RouteFactory
 
 
 def _id_counter():

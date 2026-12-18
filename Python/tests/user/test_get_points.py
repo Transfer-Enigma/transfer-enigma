@@ -11,7 +11,7 @@ from data.internal.aggregators.points import (
 from shared.database import Database
 from shared.orm.route import RouteType
 
-from .factories import CompanyFactory, PointFactory, RouteFactory
+from ..factories import CompanyFactory, PointFactory, RouteFactory
 
 
 def _unique_point(prefix: str, counter: list) -> dict:

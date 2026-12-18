@@ -205,7 +205,7 @@ class TestRouteBuilderBuild:
         return result.unique().all()
 
     async def test_build_single_segment(self, sqlite_session) -> None:
-        from .factories import (
+        from ..factories import (
             CompanyFactory,
             ContainerFactory,
             PointFactory,
@@ -236,7 +236,7 @@ class TestRouteBuilderBuild:
         assert len(rows) == 1
 
     async def test_build_two_segments_connected(self, sqlite_session) -> None:
-        from .factories import (
+        from ..factories import (
             CompanyFactory,
             ContainerFactory,
             PointFactory,
@@ -272,7 +272,7 @@ class TestRouteBuilderBuild:
         assert len(rows) >= 1
 
     async def test_build_with_drop_off(self, sqlite_session) -> None:
-        from .factories import (
+        from ..factories import (
             CompanyFactory,
             ContainerFactory,
             DropFactory,
@@ -310,7 +310,7 @@ class TestRouteBuilderBuild:
         assert len(rows) >= 1
 
     async def test_build_type_filter(self, sqlite_session) -> None:
-        from .factories import (
+        from ..factories import (
             CompanyFactory,
             ContainerFactory,
             PointFactory,
@@ -345,7 +345,7 @@ class TestRouteBuilderBuild:
         assert all(t.value == "RAIL" for t in route_types)
 
     async def test_build_multiple_containers(self, sqlite_session) -> None:
-        from .factories import (
+        from ..factories import (
             CompanyFactory,
             ContainerFactory,
             PointFactory,
@@ -380,7 +380,7 @@ class TestRouteBuilderBuild:
         assert len(route.prices) == 2
 
     async def test_build_company_filter(self, sqlite_session) -> None:
-        from .factories import (
+        from ..factories import (
             CompanyFactory,
             ContainerFactory,
             PointFactory,
@@ -417,7 +417,7 @@ class TestRouteBuilderBuild:
         assert route.company_id == 1
 
     async def test_build_date_filtering(self, sqlite_session) -> None:
-        from .factories import (
+        from ..factories import (
             CompanyFactory,
             ContainerFactory,
             PointFactory,
@@ -456,7 +456,7 @@ class TestRouteBuilderBuild:
         assert route.id == 1
 
     async def test_build_eager_loads_relationships(self, sqlite_session) -> None:
-        from .factories import (
+        from ..factories import (
             CompanyFactory,
             ContainerFactory,
             PointFactory,
@@ -496,7 +496,7 @@ class TestRouteBuilderBuild:
         assert route_entity.prices[0].container is not None
 
     async def test_build_prepend_segment(self, sqlite_session) -> None:
-        from .factories import (
+        from ..factories import (
             CompanyFactory,
             ContainerFactory,
             PointFactory,

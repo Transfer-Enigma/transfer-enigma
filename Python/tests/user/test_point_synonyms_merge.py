@@ -25,7 +25,7 @@ from shared.orm.point_synonym import PointSynonymApplyMode, PointSynonymModel
 from shared.orm.route import RouteType
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .factories import CompanyFactory, PointFactory, RouteFactory
+from ..factories import CompanyFactory, PointFactory, RouteFactory
 
 
 def _rule(lang: Lang, origin: str, synonyms: list[str], mode: PointSynonymApplyMode) -> PointSynonymModel:
