@@ -71,6 +71,13 @@ services:
       - "./Python/apps/entrypoints/initializer/:/workspace/entrypoints/initializer/:ro"
       - "./Python/apps/services/:/workspace/services/:ro"
       - "./Python/apps/shared/:/workspace/shared/:ro"
+  scheduler:
+    volumes:
+      - "./Python/apps/scheduler/:/workspace/scheduler/:ro"
+      - "./Python/apps/data/:/workspace/data/:ro"
+      - "./Python/apps/services/:/workspace/services/:ro"
+      - "./Python/apps/shared/:/workspace/shared/:ro"
+      - "./resources/:/workspace/resources/:rw"
 
   ### FRONT
   frontend:
