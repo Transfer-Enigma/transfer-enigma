@@ -38,9 +38,13 @@ const isDemoModeActive: Ref<boolean> = inject("isDemoModeActive") || ref(false);
 const routeSelected = ref<boolean>(props.route[1][2]);
 
 const missingLabels = computed((): string[] =>
-    (props.route[1][4] ?? []).map((item) =>
-        item === "base_price" ? "нет базовой цены" : `нет цены услуги: ${item.slice("service:".length)}`
-    )
+    (props.route[1][4] ?? []).map((item) => {
+        if (item === "base_price")
+            return "нет базовой цены";
+        if (item.startsWith("estimate:"))
+            return `оценка по аналогичному маршруту: ${item.slice("estimate:".length)}`;
+        return `нет цены услуги: ${item.slice("service:".length)}`;
+    })
 );
 
 let quiteSelect: boolean = false;
