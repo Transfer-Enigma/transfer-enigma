@@ -15,7 +15,7 @@ from services.routes_loading.data_downloader import (
     GspreadDownloader,
 )
 from services.routes_loading.errors_parser import parse_all_warning_types
-from services.routes_loading.fields_map import get_fields_config_from_file
+from services.routes_loading.fields_map import get_fields_config
 from services.routes_loading.processor import load_data
 from shared.config import get_settings
 from shared.database import get_database
@@ -30,7 +30,7 @@ settings = get_settings()
 @router.post("/update-from-gsheets")
 async def update_from_gsheets(
     _: Annotated[None, Depends(request_auth)],
-    fields_config: Annotated[UploaderFieldsConfig, Depends(get_fields_config_from_file)],
+    fields_config: Annotated[UploaderFieldsConfig, Depends(get_fields_config)],
     db_session: Annotated[AsyncSession, Depends(get_database().session)],
     gsheets_url: str = settings.DEFAULT_GSHEETS_URL,
     sea_routes_ws_name: str = settings.DEFAULT_SEA_ROUTES_WS,
