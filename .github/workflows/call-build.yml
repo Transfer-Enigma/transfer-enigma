@@ -12,6 +12,11 @@ on:
         description: "Existing git tag to build images for (e.g. v1.2.3)"
         required: true
         type: string
+      checkout_ref:
+        description: "Git ref to check out and build (empty = docker_tag). Lets pipe-create-release build the bump commit before the tag exists."
+        required: false
+        type: string
+        default: ""
     outputs:
       sha:
         description: "Commit SHA the tag points at"
@@ -22,6 +27,11 @@ on:
         description: "Existing git tag to build images for (e.g. v1.2.3)"
         required: true
         type: string
+      checkout_ref:
+        description: "Git ref to check out and build (empty = docker_tag)."
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -39,7 +49,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.docker_tag }}
+          ref: ${{ inputs.checkout_ref || inputs.docker_tag }}
           fetch-depth: 1
 
       - name: Resolve commit
