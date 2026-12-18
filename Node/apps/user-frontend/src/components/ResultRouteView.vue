@@ -9,6 +9,9 @@ import MultiPriceSegment from "@/components/routes/MultiPriceSegment.vue";
 import SinglePriceSegment from "@/components/routes/SinglePriceSegment.vue";
 import PriceWithCurrency from "@/components/PriceWithCurrency.vue";
 import { describeMissing } from "@/services/calculator";
+import { guardBadge, sanctionsBadge } from "@/services/cargo";
+
+import type { ICargoCheckResult } from "@/interfaces/Cargo";
 
 import { useRates } from "@/stores/rates";
 import { computed, inject, nextTick, ref, watch } from "vue";
@@ -40,6 +43,11 @@ const routeSelected = ref<boolean>(props.route[1][2]);
 
 const missingLabels = computed((): string[] =>
     (props.route[1][4] ?? []).map(describeMissing)
+);
+
+const cargoCheck = inject<Ref<ICargoCheckResult | null>>("cargoCheck", ref(null));
+const hasRailSegment = computed(() =>
+    segments.value.some((segment) => segment.type === "RAIL" || segment.type === "SEA_RAIL")
 );
 
 let quiteSelect: boolean = false;
@@ -76,6 +84,14 @@ watch(allRoutesSelectedSignalRef, () => (routeSelected.value = allRoutesSelected
         <div v-if="props.route[1][3] === 'complete'" class="text-muted mb-2">Полный расчёт</div>
         <div v-else class="alert alert-warning mb-2" role="alert">
             Неполный расчёт: {{ missingLabels.join("; ") }}
+        </div>
+
+        <div v-if="cargoCheck" class="mb-2 d-flex flex-wrap gap-2 align-items-center">
+            <span class="badge" :class="sanctionsBadge(cargoCheck).className">{{ sanctionsBadge(cargoCheck).text }}</span>
+            <span v-if="hasRailSegment" class="badge" :class="guardBadge(cargoCheck).className">{{ guardBadge(cargoCheck).text }}</span>
+            <small v-if="cargoCheck.assumption_value !== null" class="text-muted">
+                Допущение: цена ниже порога {{ cargoCheck.assumption_value }} {{ cargoCheck.assumption_currency }}
+            </small>
         </div>
 
         <div class="segments row">

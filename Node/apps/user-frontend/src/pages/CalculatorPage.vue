@@ -12,8 +12,11 @@ import { useRates } from "@/stores/rates";
 import { useRoutes } from "@/stores/routes";
 
 import { useRouter } from "vue-router";
-import { computed, nextTick, onMounted, provide, ref } from "vue";
+import { checkCargoCodes, parseCargoCodes } from "@/services/cargo";
+import { useToast } from "@/composables/useToast";
+import { computed, nextTick, onMounted, provide, ref, watch } from "vue";
 
+import type { ICargoCheckResult, SanctionsMode } from "@/interfaces/Cargo";
 import type { IdIsExternal } from "@/interfaces/Point";
 import type { RatesMap } from "@/stores/rates";
 import type { RouteExtendedDescriptor } from "@/interfaces/Routes";
@@ -29,6 +32,8 @@ interface Props {
     headTruck?: boolean;
     tailTruck?: boolean;
     viaAlternativePorts?: boolean;
+    cargoCodes?: string[];
+    sanctionsMode?: string;
 }
 
 const props = defineProps<Props>();
@@ -70,6 +75,11 @@ const containerWeightModel = ref<number>();
 const headTruckModel = ref<boolean>(false);
 const tailTruckModel = ref<boolean>(false);
 const viaAlternativePortsModel = ref<boolean>(false);
+const cargoCodesTextModel = ref<string>("");
+const sanctionsModeModel = ref<SanctionsMode>("by_code");
+const cargoCheck = ref<ICargoCheckResult | null>(null);
+
+provide("cargoCheck", cargoCheck);
 
 const loading = ref(false);
 
@@ -90,6 +100,31 @@ for (const [key, val] of Object.entries(props)) {
 if (props.headTruck !== undefined) headTruckModel.value = props.headTruck;
 if (props.tailTruck !== undefined) tailTruckModel.value = props.tailTruck;
 if (props.viaAlternativePorts !== undefined) viaAlternativePortsModel.value = props.viaAlternativePorts;
+if (props.cargoCodes !== undefined) cargoCodesTextModel.value = props.cargoCodes.join(", ");
+if (props.sanctionsMode !== undefined) sanctionsModeModel.value = props.sanctionsMode as SanctionsMode;
+
+async function refreshCargoCheck(): Promise<string[]> {
+    const codes = parseCargoCodes(cargoCodesTextModel.value);
+    if (!codes.length && sanctionsModeModel.value === "by_code") {
+        cargoCheck.value = null;
+        return codes;
+    }
+
+    try {
+        cargoCheck.value = await checkCargoCodes(codes, sanctionsModeModel.value);
+    } catch {
+        cargoCheck.value = null;
+        useToast().show("Не удалось проверить коды груза", "warning");
+    }
+    return codes;
+}
+
+let cargoCheckTimer: ReturnType<typeof setTimeout> | undefined;
+watch([cargoCodesTextModel, sanctionsModeModel], () => {
+    if (cargoCheckTimer)
+        clearTimeout(cargoCheckTimer);
+    cargoCheckTimer = setTimeout(() => void refreshCargoCheck(), 400);
+});
 
 async function calculate(pushURL: boolean = true) {
     loading.value = true;
@@ -98,6 +133,8 @@ async function calculate(pushURL: boolean = true) {
     resultsElementRef.value?.scrollIntoView({ behavior: "smooth" });
 
     await ratesStore.getLocker();
+
+    const cargoCodes = await refreshCargoCheck();
 
     if (pushURL)
         await router.push({
@@ -111,6 +148,8 @@ async function calculate(pushURL: boolean = true) {
                 headTruck: headTruckModel.value,
                 tailTruck: tailTruckModel.value,
                 viaAlternativePorts: viaAlternativePortsModel.value,
+                cargoCodes,
+                sanctionsMode: sanctionsModeModel.value,
             }),
         });
 
@@ -123,6 +162,8 @@ async function calculate(pushURL: boolean = true) {
         headTruck: headTruckModel.value,
         tailTruck: tailTruckModel.value,
         viaAlternativePorts: viaAlternativePortsModel.value,
+        cargoCodes,
+        sanctionsMode: sanctionsModeModel.value,
     });
 
     loading.value = false;
@@ -138,6 +179,9 @@ function reset() {
     headTruckModel.value = false;
     tailTruckModel.value = false;
     viaAlternativePortsModel.value = false;
+    cargoCodesTextModel.value = "";
+    sanctionsModeModel.value = "by_code";
+    cargoCheck.value = null;
     clearRoutes();
     useCalculationStatus().reset();
 }
@@ -187,6 +231,9 @@ onMounted(() => {
                 v-model:head-truck="headTruckModel"
                 v-model:tail-truck="tailTruckModel"
                 v-model:via-alternative-ports="viaAlternativePortsModel"
+                v-model:cargo-codes="cargoCodesTextModel"
+                v-model:sanctions-mode="sanctionsModeModel"
+                :cargo-check="cargoCheck"
                 @calculate="calculate"
                 @reset="reset"
             />
