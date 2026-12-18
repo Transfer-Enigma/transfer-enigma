@@ -13,6 +13,8 @@ import { useRoutes } from "@/stores/routes";
 
 import { useRouter } from "vue-router";
 import { checkCargoCodes, parseCargoCodes } from "@/services/cargo";
+import { buildLetterRequest, createLetter } from "@/services/letter";
+import type { LetterProfits } from "@/services/letter";
 import { useToast } from "@/composables/useToast";
 import { computed, nextTick, onMounted, provide, ref, watch } from "vue";
 
@@ -84,6 +86,52 @@ const sanctionsModeModel = ref<SanctionsMode>("by_code");
 const cargoCheck = ref<ICargoCheckResult | null>(null);
 
 provide("cargoCheck", cargoCheck);
+
+const letterProfits = ref<LetterProfits>({
+    sea: { amount: null, currency: "USD" },
+    rail: { amount: null, currency: "RUB" },
+    drop: { amount: null, currency: "USD" },
+    truck: { amount: null, currency: "RUB" },
+});
+const letterHideCounterparties = ref<boolean>(false);
+const invoiceDateModel = ref<string>(new Date().toLocaleDateString("en-CA"));
+const letterText = ref<string>("");
+const letterLoading = ref<boolean>(false);
+
+const selectedRoutesCount = computed(() =>
+    (routesRef.value ?? []).filter((route) => route[1][2]).length
+);
+
+async function generateLetter() {
+    const selected = (routesRef.value ?? []).filter((route) => route[1][2]);
+    if (!selected.length)
+        return;
+
+    letterLoading.value = true;
+    try {
+        const request = buildLetterRequest(
+            selected,
+            letterProfits.value,
+            letterHideCounterparties.value,
+            invoiceDateModel.value || null,
+            cargoCheck.value,
+        );
+        letterText.value = await createLetter(request);
+    } catch {
+        useToast().show("Не удалось сформировать письмо", "warning");
+    } finally {
+        letterLoading.value = false;
+    }
+}
+
+async function copyLetter() {
+    try {
+        await navigator.clipboard.writeText(letterText.value);
+        useToast().show("Письмо скопировано", "success");
+    } catch {
+        useToast().show("Не удалось скопировать письмо", "warning");
+    }
+}
 
 const loading = ref(false);
 
@@ -257,6 +305,38 @@ onMounted(() => {
         <h3>Просуммировать стоимость маршрутов в валюте:</h3>
         <div class="mb-3 position-relative">
             <CurrencySelect :rates="ratesRef" v-model="currentRateRef" />
+        </div>
+
+        <div class="mb-3" v-if="routesRef?.length">
+            <h3>Письмо клиенту</h3>
+            <div class="row g-2">
+                <div class="col-md-3" v-for="(label, article) in { sea: 'Море', rail: 'ЖД', drop: 'Drop-off', truck: 'Авто' }" :key="article">
+                    <label class="form-label">Прибыль: {{ label }}</label>
+                    <div class="input-group">
+                        <input type="number" class="form-control" v-model="letterProfits[article].amount" placeholder="0" />
+                        <input type="text" class="form-control" v-model="letterProfits[article].currency" style="max-width: 5rem" />
+                    </div>
+                </div>
+            </div>
+            <div class="row g-2 mt-1 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label">Дата счёта</label>
+                    <input type="date" class="form-control" v-model="invoiceDateModel" />
+                </div>
+                <div class="col-md-4 form-check ms-2">
+                    <input class="form-check-input" type="checkbox" id="hideCounterpartiesCheck" v-model="letterHideCounterparties" />
+                    <label class="form-check-label" for="hideCounterpartiesCheck">Скрыть контрагентов</label>
+                </div>
+                <div class="col-md-4">
+                    <button class="btn btn-primary" :disabled="!selectedRoutesCount || letterLoading" @click="generateLetter">
+                        Сформировать письмо (выбрано: {{ selectedRoutesCount }})
+                    </button>
+                </div>
+            </div>
+            <div v-if="letterText" class="mt-3">
+                <textarea class="form-control" rows="15" readonly :value="letterText"></textarea>
+                <button class="btn btn-secondary mt-2" @click="copyLetter">Копировать письмо</button>
+            </div>
         </div>
 
         <template v-if="!isDemoModeActive">
