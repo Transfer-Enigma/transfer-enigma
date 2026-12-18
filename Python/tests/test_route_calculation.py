@@ -55,7 +55,7 @@ def _make_request(
     dep_external: list[str] | None = None,
     dest_external: list[str] | None = None,
     weight: float = 20000,
-    container_type: int = 20,
+    container_type: str = "20DC",
     head_truck: bool = False,
     tail_truck: bool = False,
 ) -> CalculateFormRequest:
@@ -439,10 +439,10 @@ async def test_truck_end_point_forwarded_to_internal():
         request = _make_request(tail_truck=True)
         await calculate_routes(request)
 
-    mock_agg.find_all_paths.assert_called_once()
-    _, kwargs = mock_agg.find_all_paths.call_args
-    assert kwargs["head_truck"] is False
-    assert kwargs["tail_truck"] is True
+    assert mock_agg.find_all_paths.call_count == 2
+    tail_flags = sorted(call.kwargs["tail_truck"] for call in mock_agg.find_all_paths.call_args_list)
+    assert tail_flags == [False, True]
+    assert all(call.kwargs["head_truck"] is False for call in mock_agg.find_all_paths.call_args_list)
 
 
 @pytest.mark.asyncio
