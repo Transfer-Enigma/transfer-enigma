@@ -92,6 +92,41 @@ per directory). Alembic files are not mounted: for a new migration, rebuild
   service from `docker-compose.migrate.yml`.
 - Tests never run migrations.
 
+## CI and deployment
+
+Workflows follow a naming convention: `run-*` are PR-time gates,
+`call-*` are reusable (`workflow_call`) building blocks, `pipe-*` are the
+entrypoints a human triggers. Shared steps live in composite actions under
+`.github/actions/`; path filtering for PR gates lives in the single
+`changes-filter` action. Docker layer caching uses per-target scopes
+(`type=gha,scope=<target>`), Node uses the setup-node npm cache plus an
+ESLint cache, Python uses the uv cache plus a pre-commit env cache.
+
+Releases are **release → deploy**: publishing a GitHub release creates the
+git tag and triggers `pipe-release-deploy` (checks → build/tag push → deploy
+via SSH). Images are pushed with the version tag and a `sha-<short>` alias;
+the moving `latest`/`latest-stable` aliases are promoted only after a
+successful deploy, and prereleases never move them. The same pipe can be
+dispatched manually against an existing tag (rebuild, optional deploy).
+
+The server never creates git tags: `scripts/prod-update.sh` only checks out
+an existing tag, records the previous tag in `.deploy-state`, pulls images,
+runs migrations to the image head (upgrading or downgrading, verified
+against the database revision), restarts the stack and smoke-verifies it.
+On deploy failure the pipeline rolls back to the recorded previous tag and
+drafts the failed release back; `pipe-rollback` rolls back manually to the
+recorded state or to an explicitly given tag.
+
+The image namespace is the single `DOCKER_REGISTRY` variable
+(`docker-bake.hcl`, both compose files, CI inputs; default
+`danielgreen1806` on Docker Hub, so a registry switch needs no code edits
+and a server-side `docker login` only).
+
+Bootstrap note: the release pipeline itself must land on the default branch
+before the first release is published (a `release` event only triggers
+workflows present on the default branch); verify it once with a manual
+dispatch against a throwaway tag with deploy off.
+
 ## Configuration
 
 - The root `.env` is the single environment file for the compose stack
