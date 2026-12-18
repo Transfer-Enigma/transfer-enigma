@@ -265,6 +265,9 @@ function processRoutes(routes: (RouteDescriptor | RouteExtendedDescriptor)[], so
                 continue;
             }
 
+            if (service.estimated)
+                missing.push(`estimate:${service.name}`);
+
             const [inc, incWithConv] = convertToCurrentRate(service.price, service.currency, service.conversation_percents ?? 0);
 
             minSumPrice += inc;

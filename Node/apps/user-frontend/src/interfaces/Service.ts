@@ -8,4 +8,8 @@ export interface IService {
     mandatory: boolean;
     included?: boolean;
     conversation_percents?: number;
+    vat_included?: boolean | null;
+    estimated?: boolean;
+    estimate_source_segment_id?: number | null;
+    estimate_source_label?: string | null;
 }
