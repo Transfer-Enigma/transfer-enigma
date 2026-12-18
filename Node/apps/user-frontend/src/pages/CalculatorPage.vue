@@ -5,7 +5,7 @@ import CalculatorForm from "@/widgets/CalculatorForm.vue";
 import CurrencySelect from "@/widgets/CurrencySelect.vue";
 import ResultsWidget from "@/widgets/ResultsWidget.vue";
 
-import { clearRoutes, revalidateRoutes, serializeCalculatorQueryParams, updateRoutesSSE } from "@/services/calculator";
+import { clearRoutes, downloadRoutesCsv, revalidateRoutes, serializeCalculatorQueryParams, updateRoutesSSE } from "@/services/calculator";
 import { useCalculationStatus } from "@/composables/useCalculationStatus";
 import { useDemoAuth } from "@/stores/demoAuth";
 import { useRates } from "@/stores/rates";
@@ -209,6 +209,8 @@ onMounted(() => {
             </button>
 
             <button class="btn btn-success" :disabled="!routesRef" @click="saveInPdf">Сохранить результат в PDF</button>
+
+            <button class="btn btn-success" :disabled="!routesRef?.length" @click="downloadRoutesCsv(routesRef!)">Экспорт CSV</button>
         </template>
     </div>
 
