@@ -18,7 +18,7 @@ async function login(e: Event) {
 </script>
 
 <template>
-    <form class="form absolute-centered bg-body">
+    <form class="form absolute-centered">
         <h2 class="form-header">Авторизация</h2>
         <input
             type="text"
@@ -48,6 +48,7 @@ async function login(e: Event) {
     padding: 3rem 3rem 4rem;
     border-radius: 0.5rem;
     box-shadow: 0 4px 6px var(--bs-body-color);
+    background: #fff;
     display: flex;
     flex-direction: column;
 }
@@ -69,6 +70,12 @@ async function login(e: Event) {
     padding: 0 0.75rem;
     border-radius: 5px;
     font-size: medium;
+    background-color: #fff;
+    color: var(--te-text);
+}
+
+.form .form-input {
+    border: 1px solid #d9e2ee;
 }
 
 .outline {
@@ -85,7 +92,9 @@ async function login(e: Event) {
 .form-submit {
     --bs-primary: var(--bs-success);
 
-    background-color: transparent;
+    background-color: var(--te-blue);
+    color: #fff;
+    border: none;
     font-weight: bold;
     display: block;
     height: 3rem;
