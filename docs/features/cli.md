@@ -14,8 +14,8 @@ Entry point: `cd Python && uv run python -m cli <command>`. Built on
   as `Cookie: access_token_cookie=<token>`.
 - Settings (`cli/config.py`, `CLISettings`): `API_BASE_URL`,
   `ADMIN_API_BASE_URL`, auth URL. Sheets commands also need `GSHEETS_URL`
-  and `GOOGLE_SERVICE_ACCOUNT_PATH` (env or `.env.cli`, see
-  `.env.cli.example`).
+  and `GOOGLE_SERVICE_ACCOUNT_JSON` (single-line service account JSON in env
+  or `.env.cli`, see `.env.cli.example`).
 
 ## Commands
 
