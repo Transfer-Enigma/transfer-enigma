@@ -1,4 +1,9 @@
 from shared.models.settings import SettingDefinition
+from shared.models.upoader_fields_config import (
+    DEFAULT_UPLOADER_FIELDS_CONFIG,
+    UPLOADER_FIELDS_CONFIG_SETTING_GROUP,
+    UPLOADER_FIELDS_CONFIG_SETTING_NAME,
+)
 from shared.orm.setting import SettingType
 
 SETTING_DEFINITIONS: list[SettingDefinition] = [
@@ -57,6 +62,14 @@ SETTING_DEFINITIONS: list[SettingDefinition] = [
         value_type=SettingType.JSON,
         true_type_default=["company"],
         description="List of fields to blur for demo users",
+    ),
+    SettingDefinition(
+        group=UPLOADER_FIELDS_CONFIG_SETTING_GROUP,
+        name=UPLOADER_FIELDS_CONFIG_SETTING_NAME,
+        value_type=SettingType.JSON,
+        true_type_default=DEFAULT_UPLOADER_FIELDS_CONFIG,
+        description="Mapping of uploader config fields to spreadsheet columns",
+        locked=False,
     ),
 ]
 

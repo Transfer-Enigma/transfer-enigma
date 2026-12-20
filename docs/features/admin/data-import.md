@@ -9,6 +9,9 @@ point/service sheets), `detail/uploader.py` (ORM creation:
 `detail/helpers.py` (date/number helpers), `errors_parser.py` (warning
 rendering).
 
+The mapping from uploader fields to spreadsheet columns is the unlocked JSON
+setting `data-import:uploader-fields-config`, seeded by the initializer.
+
 ## Date normalization (single point)
 
 `format_date()` in `detail/helpers.py` normalizes the validity start/end
