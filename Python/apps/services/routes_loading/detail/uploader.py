@@ -3,10 +3,11 @@ from collections.abc import Iterable
 
 import pandas as pd
 from pandas import DataFrame
-from services.routes_loading.detail.helpers import nan_to_none_mapper
+from services.routes_loading.detail.helpers import iso_date, nan_to_none_mapper, price_filter
 from shared.exceptions.routes_loading import (
     CompanyNotFoundException,
     InvalidDroppRow,
+    InvalidRouteConditionException,
     InvalidRouteTypeException,
     NoPriceInRouteException,
     PointNotFoundException,
@@ -28,7 +29,7 @@ from shared.orm.route import (
 )
 from shared.orm.service import ServiceModel
 from sqlalchemy import select
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import joinedload, selectinload
 
 # TODO: move all sqlalchemy operations to 'data'
 
@@ -78,6 +79,10 @@ async def load_points(db_session, df) -> PointsStore:
                 load=True,
             )
             existing_models_lower[point.city.lower()] = point
+        else:
+            point.country = arguments["country"]
+            point.RU_city = arguments["RU_city"]
+            point.RU_country = arguments["RU_country"]
 
         models[i] = point
 
@@ -95,26 +100,33 @@ async def load_services(db_session, df: DataFrame, fc: UploaderFieldsConfig) -> 
     for _, row in df.iterrows():
         internal_name = row[fc.column_name]
 
-        if not models.get(internal_name):
-            including = row[fc.including]
-            if not including or pd.isna(including):
-                mandatory = default = False
-            elif including == 1:
-                default = True
-                mandatory = False
-            else:
-                mandatory = default = True
+        including = row[fc.including]
+        if not including or pd.isna(including):
+            mandatory = default = False
+        elif including == 1:
+            default = True
+            mandatory = False
+        else:
+            mandatory = default = True
 
-            models[internal_name] = await db_session.merge(
-                ServiceModel(
-                    name=row[fc.service_name],
-                    internal_name=internal_name,
-                    description=nan_to_none_mapper(row[fc.description]) or "",
-                    mandatory=mandatory,
-                    default=default,
-                ),
-                load=True,
-            )
+        existing = models.get(internal_name)
+        if existing:
+            existing.name = row[fc.service_name]
+            existing.description = nan_to_none_mapper(row[fc.description]) or ""
+            existing.mandatory = mandatory
+            existing.default = default
+            continue
+
+        models[internal_name] = await db_session.merge(
+            ServiceModel(
+                name=row[fc.service_name],
+                internal_name=internal_name,
+                description=nan_to_none_mapper(row[fc.description]) or "",
+                mandatory=mandatory,
+                default=default,
+            ),
+            load=True,
+        )
 
     await db_session.commit()
     return models
@@ -137,12 +149,21 @@ async def load_containers(db_session, containers: list[ContainerRawType]) -> Con
             container["weight_from"],
             container["weight_to"],
         )
-        if not models.get(container_complex_id):
-            container["type"] = ContainerType(container["type"])
-            models[container_complex_id] = await db_session.merge(
-                ContainerModel(**container),
-                load=True,
+        existing = models.get(container_complex_id)
+        if existing:
+            existing.name = container["name"]
+            existing.type = (
+                container["type"]
+                if isinstance(container["type"], ContainerType)
+                else ContainerType(container["type"])
             )
+            continue
+
+        container["type"] = ContainerType(container["type"])
+        models[container_complex_id] = await db_session.merge(
+            ContainerModel(**container),
+            load=True,
+        )
 
     await db_session.commit()
     return models
@@ -165,7 +186,7 @@ def create_route_service(
         return
 
     currency = nan_to_none_mapper(row[currency_column])
-    price = nan_to_none_mapper(row[price_column])
+    price = price_filter(nan_to_none_mapper(row[price_column]))
     if not price:
         return
 
@@ -196,6 +217,13 @@ def create_route_services(
             create_route_service(route, services, container, service_column_name, row, fc)
 
 
+def _parse_condition(value, enum_cls):
+    try:
+        return enum_cls(str(value).strip().upper())
+    except ValueError:
+        raise InvalidRouteConditionException(value) from None
+
+
 def create_route(  # noqa: C901
     containers: ContainerStore,
     companies: CompaniesStore,
@@ -206,9 +234,9 @@ def create_route(  # noqa: C901
     route_type: RouteType,
 ):
     # Container terms
-    ctt = ContainerTransferTerms(row[fc.container_transfer_terms].upper())
-    cst = ContainerShipmentTerms(row[fc.container_shipment_terms].upper())
-    co = ContainerOwner(row[fc.container_condition].upper())
+    ctt = _parse_condition(row[fc.container_transfer_terms], ContainerTransferTerms)
+    cst = _parse_condition(row[fc.container_shipment_terms], ContainerShipmentTerms)
+    co = _parse_condition(row[fc.container_condition], ContainerOwner)
 
     sea_prices = None, None
     rail_prices = None, None, None
@@ -393,46 +421,102 @@ def create_dropp(
     return all_dropp
 
 
-async def load_routes(db_session, routes):
-    existing_routes = (await db_session.execute(select(RouteModel).options(
-        joinedload(RouteModel.start_point),
-        joinedload(RouteModel.end_point),
-        joinedload(RouteModel.company),
-    ))).scalars().all()
-
-    existing_routes_set = {(
+def _route_key(route):
+    return (
         route.company.name,
         route.start_point.city,
         route.end_point.city,
         route.dropp_off_point.city if route.dropp_off_point else None,
-        route.effective_from if isinstance(route.effective_from, str) else route.effective_from.date().isoformat(),
-        route.effective_to if isinstance(route.effective_to, str) else route.effective_to.date().isoformat(),
+        iso_date(route.effective_from),
+        iso_date(route.effective_to),
         route.container_shipment_terms,
         route.container_transfer_terms,
         route.container_owner,
         route.is_through,
-    ) for route in existing_routes}
+    )
 
+
+async def _sync_route_prices(db_session, existing_route, incoming_route):
+    desired = {}
+    for price in incoming_route.prices:
+        container_id = price.container_id if price.container_id is not None else price.container.id
+        desired[container_id] = price
+
+    existing_by_container = {price.container_id: price for price in existing_route.prices}
+    for container_id, price in desired.items():
+        current = existing_by_container.get(container_id)
+        if current is None:
+            price.route = existing_route
+            db_session.add(price)
+        else:
+            current.value = price.value
+            current.currency = price.currency
+            current.conversation_percents = price.conversation_percents
+
+    for container_id, current in existing_by_container.items():
+        if container_id not in desired:
+            await db_session.delete(current)
+
+
+async def _sync_route_services(db_session, existing_route, incoming_route):
+    def service_key(service_price):
+        service_id = service_price.service_id
+        if service_id is None:
+            service_id = service_price.service.id
+        container_id = service_price.container_id
+        if container_id is None and service_price.container is not None:
+            container_id = service_price.container.id
+        return service_id, container_id
+
+    desired = {service_key(service_price): service_price for service_price in incoming_route.services}
+    existing_by_key = {service_key(service_price): service_price for service_price in existing_route.services}
+    for key, service_price in desired.items():
+        current = existing_by_key.get(key)
+        if current is None:
+            service_price.route = existing_route
+            db_session.add(service_price)
+        else:
+            current.price = service_price.price
+            current.currency = service_price.currency
+
+    for key, current in existing_by_key.items():
+        if key not in desired:
+            await db_session.delete(current)
+
+
+async def load_routes(db_session, routes):
+    existing_routes = (await db_session.execute(select(RouteModel).options(
+        joinedload(RouteModel.start_point),
+        joinedload(RouteModel.end_point),
+        joinedload(RouteModel.dropp_off_point),
+        joinedload(RouteModel.company),
+        selectinload(RouteModel.prices),
+        selectinload(RouteModel.services),
+    ))).scalars().all()
+
+    existing_by_key = {_route_key(route): route for route in existing_routes}
+
+    inserted = 0
+    updated = 0
     for route in routes:
-        route_key = (
-            route.company.name,
-            route.start_point.city,
-            route.end_point.city,
-            route.dropp_off_point.city if route.dropp_off_point else None,
-            route.effective_from if isinstance(route.effective_from, str) else route.effective_from.date().isoformat(),
-            route.effective_to if isinstance(route.effective_to, str) else route.effective_to.date().isoformat(),
-            route.container_shipment_terms,
-            route.container_transfer_terms,
-            route.container_owner,
-            route.is_through,
-        )
-        if route_key in existing_routes_set:
+        route_key = _route_key(route)
+        existing = existing_by_key.get(route_key)
+        if existing is None:
+            merged = await db_session.merge(route)
+            await db_session.flush()
+            await db_session.refresh(merged, attribute_names=["prices", "services"])
+            existing_by_key[route_key] = merged
+            inserted += 1
             continue
 
-        await db_session.merge(route)
-        existing_routes_set.add(route_key)
+        existing.comment = route.comment
+        existing.timetable = route.timetable
+        await _sync_route_prices(db_session, existing, route)
+        await _sync_route_services(db_session, existing, route)
+        updated += 1
 
     await db_session.commit()
+    return inserted, updated
 
 
 async def load_dropp(db_session, dropp: list[Iterable[DropModel]]):
@@ -443,30 +527,29 @@ async def load_dropp(db_session, dropp: list[Iterable[DropModel]]):
         joinedload(DropModel.container),
     ))).scalars().all()
 
-    existing_dropp_set = {(
-        item.start_point.city,
-        item.end_point.city,
-        item.company.name,
-        (item.container.size, item.container.weight_from, item.container.weight_to),
-        item.effective_from if isinstance(item.effective_from, str) else item.effective_from.date().isoformat(),
-        item.effective_to if isinstance(item.effective_to, str) else item.effective_to.date().isoformat(),
-    ) for item in existing_dropp}
+    def dropp_key(item):
+        return (
+            item.start_point.city,
+            item.end_point.city,
+            item.company.name,
+            (item.container.size, item.container.weight_from, item.container.weight_to),
+            iso_date(item.effective_from),
+            iso_date(item.effective_to),
+        )
+
+    existing_by_key = {dropp_key(item): item for item in existing_dropp}
 
     for items_group in dropp:
         for item in items_group:
-            dropp_key = (
-                item.start_point.city,
-                item.end_point.city,
-                item.company.name,
-                (item.container.size, item.container.weight_from, item.container.weight_to),
-                item.effective_from if isinstance(item.effective_from, str) else item.effective_from.date().isoformat(),
-                item.effective_to if isinstance(item.effective_to, str) else item.effective_to.date().isoformat(),
-            )
-            if dropp_key in existing_dropp_set:
+            key = dropp_key(item)
+            existing = existing_by_key.get(key)
+            if existing is not None:
+                existing.price = item.price
+                existing.conversation_percents = item.conversation_percents
                 continue
 
             await db_session.merge(item)
-            existing_dropp_set.add(dropp_key)
+            existing_by_key[key] = item
 
     await db_session.commit()
 

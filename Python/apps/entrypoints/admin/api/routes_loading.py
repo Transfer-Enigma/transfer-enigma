@@ -141,6 +141,7 @@ async def update_from_gsheets_with_custom_fields(  # TODO: split it by worksheet
 
     return {
         "routesCount": str(routes_count),
-        "routesInsertedCount": str(res_metadata),
+        "routesInsertedCount": str(res_metadata["inserted"]),
+        "routesUpdatedCount": str(res_metadata["updated"]),
         "warnings": parsed_warnings,
     }

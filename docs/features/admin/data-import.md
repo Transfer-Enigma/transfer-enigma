@@ -33,6 +33,45 @@ Two traps:
 - `dtype=str` in `read_excel` is not a fix: it breaks numeric columns and
   `is_through` (`bool("0")` is `True`).
 
+## Malformed cells
+
+- Non-numeric price cells (after stripping spaces/`$`, e.g. `1,500` or
+  plain garbage) are reported per cell in the warnings (sheet, row and
+  column) and count as a missing price; commas are not normalized (no
+  thousands/decimal guessing). The row is skipped with the usual
+  no-price warning when every price is missing.
+- `is_through` accepts `0`/`1`/`true`/`false` (including as strings);
+  other values are reported per cell and default to `true`.
+- Currency codes not matching `^[A-ZА-Я]{2,4}$` after uppercasing are
+  reported per cell.
+- Invalid container condition values are reported as
+  «Неверные условия поставки: '`value`'» naming the offending value;
+  the row is skipped.
+- Rows whose validity starts after it ends, and rows referencing an
+  unknown dropp-off point, are reported by row (the route is still
+  loaded; in the dropp-off case without a dropp-off point).
+- Missing required columns (points, company, validity) are treated as
+  empty: affected rows drop with missing-data warnings. Completely empty
+  terminal/dropp-off columns (which `read_excel` types as float) are
+  handled the same way, and an empty SEA/RAIL sheet does not break the
+  terminal merge.
+- A dropp row without conversion percents defaults to `0` instead of
+  inserting `NULL` into the NOT NULL column after routes were committed.
+
+## Reimport (upsert)
+
+Re-importing a sheet updates rows that already exist in the database
+instead of skipping them. Identity: points by city, containers by
+size/weights, services by internal name, routes by the full fingerprint
+(company, points, dropp-off point, validity, container terms and
+`is_through`), drop-offs by points/company/container/validity. For
+routes, the price and service sets of the sheet row replace the stored
+sets wholesale (a price absent from the row is deleted); comment and
+timetable are updated. Synonym variants are unioned. The response
+reports `routesInsertedCount` (new routes) and `routesUpdatedCount`
+(matched routes updated in place). Deletions are never propagated: a
+row removed from the sheet stays in the database.
+
 ## Currencies in the loader
 
 Currency codes are stored UPPERCASE; the loader normalizes at write time

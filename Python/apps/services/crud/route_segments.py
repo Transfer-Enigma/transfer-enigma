@@ -207,6 +207,14 @@ class CRUDRouteSegment(CRUDBase):
         result = await session.execute(stmt.order_by(RouteModel.id))
         return [RouteSegmentListResponse.from_model(m) for m in result.scalars()]
 
+    async def delete(self, session: AsyncSession, id: int) -> None:  # noqa: A002
+        model = await self._load_with_relations(session, id)
+        for price in list(model.prices):
+            await session.delete(price)
+        for service in list(model.services):
+            await session.delete(service)
+        await session.delete(model)
+
     async def _load_with_relations(self, session: AsyncSession, id: int) -> RouteModel:  # noqa: A002
         stmt = (
             select(RouteModel)
