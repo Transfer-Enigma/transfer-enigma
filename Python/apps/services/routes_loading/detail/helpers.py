@@ -72,6 +72,14 @@ def parse_is_through(value) -> tuple[bool, bool]:
     return True, True
 
 
+def iso_date(value: str | datetime.date | datetime.datetime) -> str:
+    if isinstance(value, str):
+        return value
+    if isinstance(value, datetime.datetime):
+        return value.date().isoformat()
+    return value.isoformat()
+
+
 def nan_to_none_mapper(x):
     return None if pd.isna(x) else x
 

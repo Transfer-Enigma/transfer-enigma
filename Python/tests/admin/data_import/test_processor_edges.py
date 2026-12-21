@@ -1,6 +1,12 @@
 import pandas as pd
 import pytest
-from services.routes_loading.detail.uploader import create_route
+from services.routes_loading.detail.uploader import (
+    create_route,
+    load_dropp,
+    load_points,
+    load_routes,
+    load_services,
+)
 from services.routes_loading.processor import (
     _routes_of_type,
     process_conversion_percents,
@@ -9,7 +15,21 @@ from services.routes_loading.processor import (
 )
 from shared.exceptions.routes_loading import InvalidRouteConditionException
 from shared.models.upoader_fields_config import DEFAULT_UPLOADER_FIELDS_CONFIG, UploaderFieldsConfig
-from shared.orm.route import RouteType
+from shared.orm.container import ContainerType
+from shared.orm.drop import DropModel
+from shared.orm.route import PriceModel, RouteType, ServicePriceModel
+from sqlalchemy import select
+
+from ...factories import (
+    CompanyFactory,
+    ContainerFactory,
+    DropFactory,
+    PointFactory,
+    PriceFactory,
+    RouteFactory,
+    ServiceFactory,
+    ServicePriceFactory,
+)
 
 FC = UploaderFieldsConfig.model_validate(DEFAULT_UPLOADER_FIELDS_CONFIG)
 
@@ -144,3 +164,165 @@ def test_process_routes_df_missing_company_column_drops_rows() -> None:
     out = process_routes_df(df, RouteType.SEA, warnings, FC)
     assert out.empty
     assert any(warning[0] == "MissingRoutesDataException" for warning in warnings)
+
+
+async def test_load_routes_updates_existing_route_prices_and_services(sqlite_session) -> None:
+    company = CompanyFactory()
+    start_point = PointFactory(city="Alpha")
+    end_point = PointFactory(city="Beta", RU_city="Бета")
+    container = ContainerFactory()
+    service = ServiceFactory()
+    existing = RouteFactory(company=company, start_point=start_point, end_point=end_point, comment="old")
+    existing_price = PriceFactory(route=existing, container=container, value=100.0, currency="USD")
+    existing_service = ServicePriceFactory(route=existing, service=service, container=container, price=10.0)
+    sqlite_session.add_all([
+        company, start_point, end_point, container, service, existing, existing_price, existing_service,
+    ])
+    await sqlite_session.commit()
+
+    incoming = RouteFactory(company=company, start_point=start_point, end_point=end_point, comment="new")
+    PriceFactory(route=incoming, container=container, value=250.0, currency="EUR", conversation_percents=5)
+    ServicePriceFactory(route=incoming, service=service, container=container, price=42.0, currency="EUR")
+
+    inserted, updated = await load_routes(sqlite_session, [incoming])
+
+    assert (inserted, updated) == (0, 1)
+    prices = (await sqlite_session.execute(select(PriceModel))).scalars().all()
+    assert len(prices) == 1
+    assert prices[0].value == 250.0
+    assert prices[0].currency == "EUR"
+    assert prices[0].conversation_percents == 5
+    service_prices = (await sqlite_session.execute(select(ServicePriceModel))).scalars().all()
+    assert len(service_prices) == 1
+    assert service_prices[0].price == 42.0
+    assert existing.comment == "new"
+
+
+async def test_load_routes_replaces_price_set(sqlite_session) -> None:
+    company = CompanyFactory()
+    start_point = PointFactory(city="Alpha")
+    end_point = PointFactory(city="Beta", RU_city="Бета")
+    container20 = ContainerFactory()
+    container40 = ContainerFactory(size=40, weight_from=0, weight_to=28, name="40HC", type=ContainerType.HC)
+    existing = RouteFactory(company=company, start_point=start_point, end_point=end_point)
+    price20 = PriceFactory(route=existing, container=container20, value=100.0)
+    price40 = PriceFactory(route=existing, container=container40, value=200.0)
+    sqlite_session.add_all([company, start_point, end_point, container20, container40, existing, price20, price40])
+    await sqlite_session.commit()
+
+    incoming = RouteFactory(company=company, start_point=start_point, end_point=end_point)
+    PriceFactory(route=incoming, container=container20, value=300.0)
+
+    await load_routes(sqlite_session, [incoming])
+
+    prices = (await sqlite_session.execute(select(PriceModel))).scalars().all()
+    assert len(prices) == 1
+    assert prices[0].container_id == container20.id
+    assert prices[0].value == 300.0
+
+
+async def test_load_routes_inserts_new_container_price_for_existing_route(sqlite_session) -> None:
+    company = CompanyFactory()
+    start_point = PointFactory(city="Alpha")
+    end_point = PointFactory(city="Beta", RU_city="Бета")
+    container20 = ContainerFactory()
+    container40 = ContainerFactory(size=40, weight_from=0, weight_to=28, name="40HC", type=ContainerType.HC)
+    existing = RouteFactory(company=company, start_point=start_point, end_point=end_point)
+    price20 = PriceFactory(route=existing, container=container20, value=100.0)
+    sqlite_session.add_all([company, start_point, end_point, container20, container40, existing, price20])
+    await sqlite_session.commit()
+
+    incoming = RouteFactory(company=company, start_point=start_point, end_point=end_point)
+    PriceFactory(route=incoming, container=container40, value=400.0)
+
+    await load_routes(sqlite_session, [incoming])
+
+    prices = (await sqlite_session.execute(select(PriceModel))).scalars().all()
+    assert len(prices) == 1
+    assert prices[0].container_id == container40.id
+    assert prices[0].value == 400.0
+
+
+async def test_load_routes_duplicate_rows_in_one_run_last_wins(sqlite_session) -> None:
+    company = CompanyFactory()
+    start_point = PointFactory(city="Alpha")
+    end_point = PointFactory(city="Beta", RU_city="Бета")
+    container = ContainerFactory()
+    sqlite_session.add_all([company, start_point, end_point, container])
+    await sqlite_session.commit()
+
+    first = RouteFactory(company=company, start_point=start_point, end_point=end_point)
+    PriceFactory(route=first, container=container, value=100.0)
+    second = RouteFactory(company=company, start_point=start_point, end_point=end_point)
+    PriceFactory(route=second, container=container, value=200.0)
+
+    inserted, updated = await load_routes(sqlite_session, [first, second])
+
+    assert (inserted, updated) == (1, 1)
+    prices = (await sqlite_session.execute(select(PriceModel))).scalars().all()
+    assert len(prices) == 1
+    assert prices[0].value == 200.0
+
+
+async def test_load_dropp_updates_existing_price(sqlite_session) -> None:
+    company = CompanyFactory()
+    start_point = PointFactory(city="Alpha")
+    end_point = PointFactory(city="Beta", RU_city="Бета")
+    container = ContainerFactory()
+    existing = DropFactory(
+        container=container, company=company, start_point=start_point, end_point=end_point,
+        price=500.0, conversation_percents=0,
+    )
+    sqlite_session.add_all([company, start_point, end_point, container, existing])
+    await sqlite_session.commit()
+
+    incoming = DropFactory(
+        container=container, company=company, start_point=start_point, end_point=end_point,
+        price=750.0, conversation_percents=3,
+    )
+    await load_dropp(sqlite_session, [[incoming]])
+
+    drops = (await sqlite_session.execute(select(DropModel))).scalars().all()
+    assert len(drops) == 1
+    assert drops[0].price == 750.0
+    assert drops[0].conversation_percents == 3
+
+
+async def test_load_points_updates_existing_point(sqlite_session) -> None:
+    existing = PointFactory(city="Alpha", country="Oldland", RU_city="Альфа", RU_country="Старая")
+    sqlite_session.add(existing)
+    await sqlite_session.commit()
+
+    df = pd.DataFrame([{
+        "city": "Alpha",
+        "country": "Newland",
+        "RU_city": "Альфа",
+        "RU_country": "Новая",
+    }])
+    await load_points(sqlite_session, df)
+
+    await sqlite_session.refresh(existing)
+    assert existing.country == "Newland"
+    assert existing.RU_country == "Новая"
+
+
+async def test_load_services_updates_existing_service(sqlite_session) -> None:
+    existing = ServiceFactory(
+        internal_name="svc", name="Old", description="old", mandatory=False, default=False,
+    )
+    sqlite_session.add(existing)
+    await sqlite_session.commit()
+
+    df = pd.DataFrame([{
+        FC.column_name: "svc",
+        FC.service_name: "New",
+        FC.description: "new",
+        FC.including: 2,
+    }])
+    await load_services(sqlite_session, df, FC)
+
+    await sqlite_session.refresh(existing)
+    assert existing.name == "New"
+    assert existing.description == "new"
+    assert existing.mandatory is True
+    assert existing.default is True

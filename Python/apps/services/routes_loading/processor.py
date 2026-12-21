@@ -835,9 +835,9 @@ async def load_data(  # noqa: C901
     del dropp_df
 
     if warnings and not load_on_warnings:
-        return False, len(routes_lst), warnings
+        return False, {"inserted": 0, "updated": 0}, warnings
 
-    await load_routes(db_session, routes_lst)
+    inserted, updated = await load_routes(db_session, routes_lst)
     await load_dropp(db_session, dropp_lst)
     await load_synonyms(db_session, sheet_synonyms)
-    return True, len(routes_lst), warnings
+    return True, {"inserted": inserted, "updated": updated}, warnings

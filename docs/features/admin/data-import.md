@@ -58,6 +58,20 @@ Two traps:
 - A dropp row without conversion percents defaults to `0` instead of
   inserting `NULL` into the NOT NULL column after routes were committed.
 
+## Reimport (upsert)
+
+Re-importing a sheet updates rows that already exist in the database
+instead of skipping them. Identity: points by city, containers by
+size/weights, services by internal name, routes by the full fingerprint
+(company, points, dropp-off point, validity, container terms and
+`is_through`), drop-offs by points/company/container/validity. For
+routes, the price and service sets of the sheet row replace the stored
+sets wholesale (a price absent from the row is deleted); comment and
+timetable are updated. Synonym variants are unioned. The response
+reports `routesInsertedCount` (new routes) and `routesUpdatedCount`
+(matched routes updated in place). Deletions are never propagated: a
+row removed from the sheet stays in the database.
+
 ## Currencies in the loader
 
 Currency codes are stored UPPERCASE; the loader normalizes at write time
