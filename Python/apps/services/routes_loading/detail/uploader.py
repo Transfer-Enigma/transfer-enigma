@@ -397,6 +397,7 @@ async def load_routes(db_session, routes):
     existing_routes = (await db_session.execute(select(RouteModel).options(
         joinedload(RouteModel.start_point),
         joinedload(RouteModel.end_point),
+        joinedload(RouteModel.dropp_off_point),
         joinedload(RouteModel.company),
     ))).scalars().all()
 
