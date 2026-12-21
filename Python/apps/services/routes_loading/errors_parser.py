@@ -80,6 +80,29 @@ def parse_warning(key, value, ws_name, fields_config: UploaderFieldsConfig):
             "rows_list": rows_list,
         }
 
+    elif key == "InvalidEffectivePeriod":
+        return {
+            "error": f"Ошибка в листе {ws_name}: начало периода действия позже конца в следующих строках:",
+            "row_numbers": [i + 2 for i in value],
+        }
+
+    elif key == "UnknownDroppOffPoint":
+        ws_names = {"SEA": "МОРЕ", "RAIL": "ЖД", "TRUCK": "АВТО"}
+        rows_list = []
+        for route_type_value, row_index, point_name in value:
+            row_number = row_index + 2
+            sheet = ws_names.get(route_type_value, route_type_value)
+            rows_list.append({
+                "error": f"Не найдена точка сдачи дроппа: '{point_name}' (лист {sheet}, строка {row_number})",
+                "row_number": row_number,
+                "columns": [fields_config.dropp_off_point],
+            })
+
+        return {
+            "error": "Ошибка: не найдены точки сдачи дроппа в следующих строках:",
+            "rows_list": rows_list,
+        }
+
     elif key == "UnsupportedDateFormat":
         return {
             "error": f"Ошибка в листе {ws_name}: неподдерживаемый формат столбцов "

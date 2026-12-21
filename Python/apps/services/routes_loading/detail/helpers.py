@@ -37,6 +37,41 @@ def price_filter(x):
     return parse_price(x)[0]
 
 
+def is_invalid_currency(value) -> bool:
+    if value is None or (isinstance(value, float) and pd.isna(value)):
+        return False
+    text = str(value).strip().upper()
+    return bool(text) and re.fullmatch(r"[A-ZА-Я]{2,4}", text) is None
+
+
+def parse_is_through(value) -> tuple[bool, bool]:
+    """Normalize an is_through cell.
+
+    Returns (value, invalid): missing cells default to True without
+    being invalid; unrecognized non-empty values are invalid and also
+    default to True.
+    """
+    if isinstance(value, bool):
+        return value, False
+    if isinstance(value, (int, float)):
+        if pd.isna(value):
+            return True, False
+        if value == 1:
+            return True, False
+        if value == 0:
+            return False, False
+        return True, True
+    if isinstance(value, str):
+        text = value.strip().lower()
+        if text in ("1", "true"):
+            return True, False
+        if text in ("0", "false"):
+            return False, False
+        if not text:
+            return True, False
+    return True, True
+
+
 def nan_to_none_mapper(x):
     return None if pd.isna(x) else x
 

@@ -12,7 +12,9 @@ from services.point_synonyms.apply import (
 )
 from services.routes_loading.detail.helpers import (
     format_date,
+    is_invalid_currency,
     none_filter,
+    parse_is_through,
     parse_price,
     price_filter,
 )
@@ -148,7 +150,37 @@ def _collect_invalid_cells(df: DataFrame, columns, warnings, ws_name: str, is_in
         warnings.append(("InvalidCellValues", tuple(invalid_cells), ws_name))
 
 
-def _invalid_conversion_cells(series, column) -> list:
+def _collect_inverted_periods(df: DataFrame, fields_config: UploaderFieldsConfig, warnings, ws_name: str):
+    inverted = tuple(
+        row_index
+        for row_index, start, end in zip(
+            df.index,
+            df[fields_config.effective_from],
+            df[fields_config.effective_to],
+        )
+        if pd.notna(start) and pd.notna(end) and str(start) > str(end)
+    )
+    if inverted:
+        warnings.append(("InvalidEffectivePeriod", inverted, ws_name))
+
+
+def _normalize_is_through(df: DataFrame, fields_config: UploaderFieldsConfig, warnings, ws_name: str):
+    column = fields_config.is_through
+    if column not in df.columns:
+        return
+    normalized = []
+    invalid_cells = []
+    for row_index, value in df[column].items():
+        parsed, is_invalid = parse_is_through(value)
+        normalized.append(parsed)
+        if is_invalid:
+            invalid_cells.append((row_index, column))
+    df[column] = pd.Series(normalized, index=df.index)
+    if invalid_cells:
+        warnings.append(("InvalidCellValues", tuple(invalid_cells), ws_name))
+
+
+def _invalid_conversion_cells(series, column) -> list[tuple[int, str]]:
     invalid_cells = []
     for row_index, value in series.items():
         if isinstance(value, str):
@@ -254,6 +286,7 @@ def process_dropp_df(processed_dropp_df: DataFrame, warnings, fields_config: Upl
         warnings.append(("MissingRoutesDataException", missing_info, "DROPP"))
 
     processed_dropp_df = processed_dropp_df.dropna(subset=df_dropna_subset)
+    _collect_inverted_periods(processed_dropp_df, fields_config, warnings, "DROPP")
 
     processed_dropp_df = processed_dropp_df.astype({
         fields_config.container_condition: "str",
@@ -342,7 +375,27 @@ def process_routes_df(processed_routes_df, route_type: RouteType, warnings, fiel
         route_type.value,
         lambda value: parse_price(value)[1],
     )
-
+    route_currency_columns = {
+        RouteType.SEA: [fields_config.sea_20dc_currency, fields_config.sea_40hc_currency],
+        RouteType.RAIL: [
+            fields_config.rail_20dc24t_currency,
+            fields_config.rail_20dc28t_currency,
+            fields_config.rail_40hc_currency,
+        ],
+        RouteType.TRUCK: [fields_config.truck_20dc_currency, fields_config.truck_40hc_currency],
+    }[route_type]
+    service_currency_columns = [
+        getattr(fields_config, f"{name}_currency")
+        for name in (*fields_config.services, *fields_config.services_with_container)
+    ]
+    _collect_invalid_cells(
+        processed_routes_df,
+        [*route_currency_columns, *service_currency_columns],
+        warnings,
+        route_type.value,
+        is_invalid_currency,
+    )
+    _collect_inverted_periods(processed_routes_df, fields_config, warnings, route_type.value)
 
     if route_type is RouteType.SEA:
         processed_routes_df[fields_config.sea_20dc] = (
@@ -372,6 +425,7 @@ def process_routes_df(processed_routes_df, route_type: RouteType, warnings, fiel
         raise InvalidRouteTypeException(route_type)
 
     _apply_route_defaults(processed_routes_df, route_type, fields_config)
+    _normalize_is_through(processed_routes_df, fields_config, warnings, route_type.value)
     _normalize_string_columns(processed_routes_df, fields_config)
 
     processed_routes_df[fields_config.route_type] = route_type
@@ -739,6 +793,15 @@ async def load_data(  # noqa: C901
     # load services
     services = await load_services(db_session, services_df, fields_config)
     del services_df
+
+    if fields_config.dropp_off_point in routes_df.columns:
+        unknown_dropp = []
+        for (route_type_value, row_index), row in routes_df.iterrows():
+            dropp_value = row[fields_config.dropp_off_point]
+            if pd.notna(dropp_value) and str(dropp_value).strip().lower() not in points:
+                unknown_dropp.append((route_type_value.value, row_index, str(dropp_value)))
+        if unknown_dropp:
+            warnings.append(("UnknownDroppOffPoint", tuple(unknown_dropp), ""))
 
     # load routes
     routes_lst = []

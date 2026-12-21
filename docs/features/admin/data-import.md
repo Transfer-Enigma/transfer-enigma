@@ -40,6 +40,16 @@ Two traps:
   column) and count as a missing price; commas are not normalized (no
   thousands/decimal guessing). The row is skipped with the usual
   no-price warning when every price is missing.
+- `is_through` accepts `0`/`1`/`true`/`false` (including as strings);
+  other values are reported per cell and default to `true`.
+- Currency codes not matching `^[A-ZА-Я]{2,4}$` after uppercasing are
+  reported per cell.
+- Invalid container condition values are reported as
+  «Неверные условия поставки: '`value`'» naming the offending value;
+  the row is skipped.
+- Rows whose validity starts after it ends, and rows referencing an
+  unknown dropp-off point, are reported by row (the route is still
+  loaded; in the dropp-off case without a dropp-off point).
 - Missing required columns (points, company, validity) are treated as
   empty: affected rows drop with missing-data warnings. Completely empty
   terminal/dropp-off columns (which `read_excel` types as float) are

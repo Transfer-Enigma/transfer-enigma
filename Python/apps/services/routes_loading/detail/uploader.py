@@ -7,6 +7,7 @@ from services.routes_loading.detail.helpers import nan_to_none_mapper, price_fil
 from shared.exceptions.routes_loading import (
     CompanyNotFoundException,
     InvalidDroppRow,
+    InvalidRouteConditionException,
     InvalidRouteTypeException,
     NoPriceInRouteException,
     PointNotFoundException,
@@ -196,6 +197,13 @@ def create_route_services(
             create_route_service(route, services, container, service_column_name, row, fc)
 
 
+def _parse_condition(value, enum_cls):
+    try:
+        return enum_cls(str(value).strip().upper())
+    except ValueError:
+        raise InvalidRouteConditionException(value) from None
+
+
 def create_route(  # noqa: C901
     containers: ContainerStore,
     companies: CompaniesStore,
@@ -206,9 +214,9 @@ def create_route(  # noqa: C901
     route_type: RouteType,
 ):
     # Container terms
-    ctt = ContainerTransferTerms(row[fc.container_transfer_terms].upper())
-    cst = ContainerShipmentTerms(row[fc.container_shipment_terms].upper())
-    co = ContainerOwner(row[fc.container_condition].upper())
+    ctt = _parse_condition(row[fc.container_transfer_terms], ContainerTransferTerms)
+    cst = _parse_condition(row[fc.container_shipment_terms], ContainerShipmentTerms)
+    co = _parse_condition(row[fc.container_condition], ContainerOwner)
 
     sea_prices = None, None
     rail_prices = None, None, None
