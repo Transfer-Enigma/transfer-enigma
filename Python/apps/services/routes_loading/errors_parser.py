@@ -65,6 +65,21 @@ def parse_warning(key, value, ws_name, fields_config: UploaderFieldsConfig):
             "row_numbers": [i + 2 for i in value],
         }
 
+    elif key == "InvalidCellValues":
+        rows_list = []
+        for row_index, column in value:
+            row_number = row_index + 2
+            rows_list.append({
+                "error": f"Невалидное значение в листе {ws_name} на строке {row_number}, столбец «{column}»",
+                "row_number": row_number,
+                "columns": [column],
+            })
+
+        return {
+            "error": f"Ошибка в листе {ws_name}: невалидные значения в следующих ячейках:",
+            "rows_list": rows_list,
+        }
+
     elif key == "UnsupportedDateFormat":
         return {
             "error": f"Ошибка в листе {ws_name}: неподдерживаемый формат столбцов "

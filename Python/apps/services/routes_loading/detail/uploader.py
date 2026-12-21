@@ -3,7 +3,7 @@ from collections.abc import Iterable
 
 import pandas as pd
 from pandas import DataFrame
-from services.routes_loading.detail.helpers import nan_to_none_mapper
+from services.routes_loading.detail.helpers import nan_to_none_mapper, price_filter
 from shared.exceptions.routes_loading import (
     CompanyNotFoundException,
     InvalidDroppRow,
@@ -165,7 +165,7 @@ def create_route_service(
         return
 
     currency = nan_to_none_mapper(row[currency_column])
-    price = nan_to_none_mapper(row[price_column])
+    price = price_filter(nan_to_none_mapper(row[price_column]))
     if not price:
         return
 

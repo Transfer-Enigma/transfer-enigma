@@ -1,7 +1,7 @@
 import datetime
 
 import pandas as pd
-from services.routes_loading.detail.helpers import format_date
+from services.routes_loading.detail.helpers import format_date, parse_price, price_filter
 
 
 def test_format_date_iso_string():
@@ -60,3 +60,38 @@ def test_format_date_number_returns_none():
 
 def test_format_date_unknown_format_returns_none():
     assert format_date("не дата") is None
+
+
+def test_price_filter_comma_is_no_price():
+    assert price_filter("1,500") is None
+
+
+def test_price_filter_strips_spaces_and_dollar():
+    assert price_filter("1 500") == 1500.0
+    assert price_filter("$1500") == 1500.0
+    assert price_filter("2 000 $") == 2000.0
+
+
+def test_price_filter_placeholders_and_numbers():
+    assert price_filter("-") is None
+    assert price_filter("/") is None
+    assert price_filter(1500) == 1500
+    assert price_filter(1500.5) == 1500.5
+
+
+def test_parse_price_valid_values():
+    assert parse_price(1500) == (1500, False)
+    assert parse_price("1 500") == (1500.0, False)
+    assert parse_price("$1500") == (1500.0, False)
+
+
+def test_parse_price_missing_is_not_invalid():
+    assert parse_price(None) == (None, False)
+    assert parse_price("") == (None, False)
+    assert parse_price("-") == (None, False)
+    assert parse_price("/") == (None, False)
+
+
+def test_parse_price_garbage_is_invalid():
+    assert parse_price("1,500") == (None, True)
+    assert parse_price("abc") == (None, True)

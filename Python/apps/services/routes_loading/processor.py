@@ -10,7 +10,12 @@ from services.point_synonyms.apply import (
     load_synonym_rules,
     point_columns,
 )
-from services.routes_loading.detail.helpers import format_date, none_filter, price_filter
+from services.routes_loading.detail.helpers import (
+    format_date,
+    none_filter,
+    parse_price,
+    price_filter,
+)
 from services.routes_loading.detail.uploader import (
     create_dropp,
     create_route,
@@ -116,18 +121,56 @@ def process_points_services_effectivity(
     return processed_df.dropna(ignore_index=False, subset=df_dropna_subset)
 
 
-def process_conversion_percents(processed_df: DataFrame, fields_config: UploaderFieldsConfig):
-    if fields_config.conversation_percents not in processed_df.columns:
+def _collect_invalid_cells(df: DataFrame, columns, warnings, ws_name: str, is_invalid):
+    invalid_cells = []
+    for column in columns:
+        if column not in df.columns:
+            continue
+        for row_index, value in df[column].items():
+            if is_invalid(value):
+                invalid_cells.append((row_index, column))
+    if invalid_cells:
+        warnings.append(("InvalidCellValues", tuple(invalid_cells), ws_name))
+
+
+def _invalid_conversion_cells(series, column) -> list:
+    invalid_cells = []
+    for row_index, value in series.items():
+        if isinstance(value, str):
+            cleaned = remove_extra_spaces(value.strip()).rstrip("%").rstrip()
+            if cleaned:
+                try:
+                    float(cleaned)
+                except ValueError:
+                    invalid_cells.append((row_index, column))
+    return invalid_cells
+
+
+def _convert_conversation_value(x):
+    if isinstance(x, str):
+        try:
+            return float(remove_extra_spaces(x.strip()).rstrip("%").rstrip())
+        except ValueError:
+            return 0
+    return x * 100 if isinstance(x, float) else x
+
+
+def process_conversion_percents(
+    processed_df: DataFrame,
+    fields_config: UploaderFieldsConfig,
+    warnings=None,
+    ws_name=None,
+):
+    column = fields_config.conversation_percents
+    if column not in processed_df.columns:
         return processed_df
-    processed_df[fields_config.conversation_percents] = (
-        processed_df[fields_config.conversation_percents].apply(
-            lambda x: (
-                remove_extra_spaces(x.strip()).rstrip("%").rstrip()
-                if isinstance(x, str) else
-                x * 100 if isinstance(x, float) else x
-            )
-        )
-    )
+
+    if warnings is not None:
+        invalid_cells = _invalid_conversion_cells(processed_df[column], column)
+        if invalid_cells:
+            warnings.append(("InvalidCellValues", tuple(invalid_cells), ws_name))
+
+    processed_df[column] = processed_df[column].apply(_convert_conversation_value).fillna(0)
     return processed_df
 
 
@@ -145,11 +188,18 @@ def process_dropp_df(processed_dropp_df: DataFrame, warnings, fields_config: Upl
         },
     )
 
+    _collect_invalid_cells(
+        processed_dropp_df,
+        [fields_config.drop20, fields_config.drop40],
+        warnings,
+        "DROPP",
+        lambda value: parse_price(value)[1],
+    )
     processed_dropp_df[fields_config.drop20] = processed_dropp_df[fields_config.drop20].apply(price_filter)
     processed_dropp_df[fields_config.drop40] = processed_dropp_df[fields_config.drop40].apply(price_filter)
 
     processed_dropp_df = process_points_services_effectivity(processed_dropp_df, warnings, fields_config, "DROPP")
-    processed_dropp_df = process_conversion_percents(processed_dropp_df, fields_config)
+    processed_dropp_df = process_conversion_percents(processed_dropp_df, fields_config, warnings, "DROPP")
     processed_dropp_df[fields_config.container_condition] = (
         processed_dropp_df[fields_config.container_condition].apply(none_filter)
     )
@@ -193,7 +243,6 @@ def process_routes_df(processed_routes_df, route_type: RouteType, warnings, fiel
         processed_routes_df,
         fields_config.model_dump(exclude={"services", "services_with_container"}).values(),
     )
-
     processed_routes_df = process_numeric_and_string_cols(
         processed_routes_df,
         {
@@ -216,7 +265,7 @@ def process_routes_df(processed_routes_df, route_type: RouteType, warnings, fiel
         fields_config,
         route_type.value,
     )
-    processed_routes_df = process_conversion_percents(processed_routes_df, fields_config)
+    processed_routes_df = process_conversion_percents(processed_routes_df, fields_config, warnings, route_type.value)
 
     routes_df_dropna_subset = [
         col for col in [
@@ -243,6 +292,28 @@ def process_routes_df(processed_routes_df, route_type: RouteType, warnings, fiel
         warnings.append(("MissingRoutesDataException", missing_info, route_type.value))
 
     processed_routes_df = processed_routes_df.dropna(subset=routes_df_dropna_subset)
+
+    route_price_columns = {
+        RouteType.SEA: [fields_config.sea_20dc, fields_config.sea_40hc],
+        RouteType.RAIL: [
+            fields_config.rail_20dc24t,
+            fields_config.rail_20dc28t,
+            fields_config.rail_40hc,
+        ],
+        RouteType.TRUCK: [fields_config.truck_20dc, fields_config.truck_40hc],
+    }[route_type]
+    service_price_columns = [
+        *(getattr(fields_config, name) for name in fields_config.services),
+        *(getattr(fields_config, name) for name in fields_config.services_with_container),
+    ]
+    _collect_invalid_cells(
+        processed_routes_df,
+        [*route_price_columns, *service_price_columns],
+        warnings,
+        route_type.value,
+        lambda value: parse_price(value)[1],
+    )
+
 
     if route_type is RouteType.SEA:
         processed_routes_df[fields_config.sea_20dc] = (

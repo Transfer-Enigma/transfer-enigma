@@ -11,13 +11,30 @@ def none_filter(x):
     return x if x else None
 
 
+def parse_price(x) -> tuple[float | int | None, bool]:
+    """Parse a price cell.
+
+    Returns (value, invalid): value is None for missing and non-numeric
+    cells; invalid is True only for non-empty cells that are not
+    numbers (missing and placeholder cells are not invalid).
+    """
+    if isinstance(x, (float, int)):
+        return x, False
+    if x is None:
+        return None, False
+    if isinstance(x, str):
+        cleaned = x.replace(" ", "").replace("$", "").replace("\xa0", "")
+        if not cleaned or cleaned in ("-", "/"):
+            return None, False
+        try:
+            return float(cleaned), False
+        except ValueError:
+            return None, True
+    return None, True
+
+
 def price_filter(x):
-    return (
-        x if isinstance(x, (float, int))
-        else float(x.replace(" ", "").replace("$", "").replace("\xa0", ""))
-        if x and isinstance(x, str) and x not in ("-", "/")
-        else None
-    )
+    return parse_price(x)[0]
 
 
 def nan_to_none_mapper(x):

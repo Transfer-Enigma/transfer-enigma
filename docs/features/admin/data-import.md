@@ -33,6 +33,16 @@ Two traps:
 - `dtype=str` in `read_excel` is not a fix: it breaks numeric columns and
   `is_through` (`bool("0")` is `True`).
 
+## Malformed cells
+
+- Non-numeric price cells (after stripping spaces/`$`, e.g. `1,500` or
+  plain garbage) are reported per cell in the warnings (sheet, row and
+  column) and count as a missing price; commas are not normalized (no
+  thousands/decimal guessing). The row is skipped with the usual
+  no-price warning when every price is missing.
+- A dropp row without conversion percents defaults to `0` instead of
+  inserting `NULL` into the NOT NULL column after routes were committed.
+
 ## Currencies in the loader
 
 Currency codes are stored UPPERCASE; the loader normalizes at write time
