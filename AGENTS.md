@@ -83,6 +83,11 @@ briefly, no file names, identifiers in single quotes):
 | `Docs:` | documentation only |
 | `CI:` | CI/CD workflow changes |
 
+Backend prefixes denote the owning subsystem, not the file path:
+`Admin Backend:` covers `entrypoints/admin` and services used only by it
+(e.g. `services/routes_loading`, `services/crud`). Use `Python:` when one
+commit spans several subsystems (e.g. admin and user entrypoints together).
+
 Code:
 
 - Comments and commit messages: English, ASCII only. Comments are the
