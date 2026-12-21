@@ -82,6 +82,7 @@ briefly, no file names, identifiers in single quotes):
 | `Termux:` | the `termux/` port |
 | `Docs:` | documentation only |
 | `CI:` | CI/CD workflow changes |
+| `Live Tests Data:` | `live-tests/data/` only |
 
 Backend prefixes denote the owning subsystem, not the file path:
 `Admin Backend:` covers `entrypoints/admin` and services used only by it

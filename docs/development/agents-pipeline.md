@@ -203,6 +203,7 @@ Module prefixes (canonical list):
 | `Termux:` | the `termux/` port |
 | `Docs:` | documentation only |
 | `CI:` | CI/CD workflow changes |
+| `Live Tests Data:` | `live-tests/data/` only |
 
 Rules:
 
