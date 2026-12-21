@@ -11,7 +11,10 @@
     "type-check": "vue-tsc --build",
     "lint": "run-s lint:*",
     "lint:oxlint": "oxlint . --fix",
-    "lint:eslint": "eslint . --fix --cache"
+    "lint:eslint": "eslint . --fix --cache",
+    "lint-ci": "run-s lint-ci:*",
+    "lint-ci:oxlint": "oxlint .",
+    "lint-ci:eslint": "eslint . --cache"
   },
   "dependencies": {
     "bootstrap": "^5.3.8",

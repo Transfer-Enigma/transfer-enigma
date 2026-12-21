@@ -1,0 +1,78 @@
+name: call-build
+
+# Build images with Docker Bake for an existing git tag (a release has
+# already created it) and push them with the version tag plus a sha-<short>
+# alias. Moving aliases (latest/latest-stable) are intentionally not touched
+# here: call-deploy promotes them only after a successful deploy + smoke.
+
+on:
+  workflow_call:
+    inputs:
+      docker_tag:
+        description: "Existing git tag to build images for (e.g. v1.2.3)"
+        required: true
+        type: string
+      checkout_ref:
+        description: "Git ref to check out and build (empty = docker_tag). Lets pipe-create-release build the bump commit before the tag exists."
+        required: false
+        type: string
+        default: ""
+    outputs:
+      sha:
+        description: "Commit SHA the tag points at"
+        value: ${{ jobs.build.outputs.sha }}
+  workflow_dispatch:
+    inputs:
+      docker_tag:
+        description: "Existing git tag to build images for (e.g. v1.2.3)"
+        required: true
+        type: string
+      checkout_ref:
+        description: "Git ref to check out and build (empty = docker_tag)."
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: build-${{ inputs.docker_tag }}
+      cancel-in-progress: false
+    outputs:
+      sha: ${{ steps.meta.outputs.sha }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.checkout_ref || inputs.docker_tag }}
+          fetch-depth: 1
+
+      - name: Resolve commit
+        id: meta
+        shell: bash
+        run: |
+          echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          echo "short=$(printf '%.7s' "$GITHUB_SHA")" >> "$GITHUB_OUTPUT"
+
+      - name: Login to Docker Hub
+        uses: ./.github/actions/docker-login
+        with:
+          username: ${{ secrets.DOCKERHUB_USER }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push images
+        uses: ./.github/actions/docker-bake
+        with:
+          primary-tag: ${{ inputs.docker_tag }}
+          push: "true"
+
+      - name: Alias sha tag
+        uses: ./.github/actions/docker-alias-tag
+        with:
+          primary-tag: ${{ inputs.docker_tag }}
+          alias-tag: sha-${{ steps.meta.outputs.short }}

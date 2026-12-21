@@ -1,0 +1,43 @@
+# Release notes configuration for auto-generated GitHub releases.
+# Categories mirror the commit subject prefixes used in this repository.
+changelog:
+  exclude:
+    labels:
+      - ignore
+  categories:
+    - title: "Auth Backend"
+      prefixes:
+        - "Auth Backend"
+    - title: "User Backend"
+      prefixes:
+        - "User Backend"
+    - title: "Admin Backend"
+      prefixes:
+        - "Admin Backend"
+    - title: "Python"
+      prefixes:
+        - "Python"
+    - title: "User Frontend"
+      prefixes:
+        - "User Frontend"
+    - title: "Admin Frontend"
+      prefixes:
+        - "Admin Frontend"
+    - title: "Database"
+      prefixes:
+        - "Database"
+    - title: "Nginx"
+      prefixes:
+        - "Nginx"
+    - title: "Termux"
+      prefixes:
+        - "Termux"
+    - title: "Docs"
+      prefixes:
+        - "Docs"
+    - title: "CI"
+      prefixes:
+        - "CI"
+    - title: "Other Changes"
+      labels:
+        - "*"

@@ -1,0 +1,51 @@
+name: pipe-release-deploy
+
+# Release pipeline: checks -> build (version + sha tags) -> deploy.
+# A human publishes the GitHub release (which creates the git tag); this
+# workflow only builds and deploys that exact tag. A manual dispatch rebuilds
+# an existing tag and optionally deploys it without moving latest aliases,
+# unless promote_aliases is set explicitly.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      docker_tag:
+        description: "Existing git tag to build (e.g. v1.2.3)"
+        required: true
+        type: string
+      deploy:
+        description: "Deploy to production after build"
+        required: false
+        type: boolean
+        default: false
+      promote_aliases:
+        description: "Move latest and latest-stable after a successful deploy"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/call-checks.yml
+
+  build:
+    needs: checks
+    uses: ./.github/workflows/call-build.yml
+    with:
+      docker_tag: ${{ github.event.release.tag_name || inputs.docker_tag }}
+    secrets: inherit
+
+  deploy:
+    if: ${{ github.event_name == 'release' || inputs.deploy }}
+    needs: build
+    uses: ./.github/workflows/call-deploy.yml
+    with:
+      docker_tag: ${{ github.event.release.tag_name || inputs.docker_tag }}
+      promote_aliases: ${{ (github.event_name == 'release' && !github.event.release.prerelease) || inputs.promote_aliases }}
+      release_tag: ${{ github.event.release.tag_name }}
+    secrets: inherit

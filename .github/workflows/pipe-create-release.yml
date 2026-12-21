@@ -1,0 +1,221 @@
+name: pipe-create-release
+
+# One-click release: bump the version files on a release branch, gate on the
+# pipe's own checks and build, open a pull request and squash-merge it, then
+# create and publish the GitHub release and deploy it. Release notes are
+# auto-generated and can be edited afterwards; they do not affect the deploy.
+# Token-created PRs do not trigger workflows, so the checks inside this pipe
+# (not PR status checks) are the merge gate. Merging needs squash merges
+# enabled in the repo settings and the GitHub Actions actor allowed to merge
+# to master (ruleset bypass or a PAT secret); see docs/infrastructure-architecture.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump_type:
+        description: "Version bump from the latest stable tag"
+        required: true
+        type: choice
+        default: patch
+        options:
+          - patch
+          - minor
+          - major
+      prerelease:
+        description: "Mark the release as a prerelease (does not move latest aliases)"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: create-release
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    name: Bump version on release branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      branch: ${{ steps.commit.outputs.branch }}
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - name: Checkout master
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-path: Python/uv.lock
+
+      - name: Compute next version
+        id: version
+        shell: bash
+        env:
+          BUMP_TYPE: ${{ inputs.bump_type }}
+        run: |
+          LATEST="$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)"
+          LATEST="${LATEST:-v0.0.0}"
+          IFS=. read -r major minor patch <<< "${LATEST#v}"
+          case "$BUMP_TYPE" in
+            patch) patch=$((patch + 1)) ;;
+            minor) minor=$((minor + 1)); patch=0 ;;
+            major) major=$((major + 1)); minor=0; patch=0 ;;
+            *) echo "::error::unknown bump_type '$BUMP_TYPE'"; exit 1 ;;
+          esac
+          VERSION="${major}.${minor}.${patch}"
+          TAG="v${VERSION}"
+          if git rev-parse --verify --quiet "refs/tags/$TAG" >/dev/null; then
+            echo "::error::tag $TAG already exists"
+            exit 1
+          fi
+          echo "Latest tag: $LATEST -> new version: $VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Bump version files
+        shell: bash
+        run: python3 scripts/bump_version.py "${{ steps.version.outputs.version }}"
+
+      - name: Verify manifests are in sync
+        shell: bash
+        run: |
+          (cd Python && uv lock --check)
+          for app in Node/apps/user-frontend Node/apps/admin-frontend; do
+            (cd "$app" && npm ci --dry-run --ignore-scripts --no-audit --no-fund > /dev/null)
+          done
+
+      - name: Commit bump on the release branch and push it
+        id: commit
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          allowed="Python/pyproject.toml Python/uv.lock Node/apps/user-frontend/package.json Node/apps/user-frontend/package-lock.json Node/apps/admin-frontend/package.json Node/apps/admin-frontend/package-lock.json"
+          changed="$(git status --porcelain | sed 's/^...//')"
+          for file in $changed; do
+            case " $allowed " in
+              *" $file "*) ;;
+              *) echo "::error::unexpected changed file: $file"; exit 1 ;;
+            esac
+          done
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          BRANCH="release/$TAG"
+          git checkout -b "$BRANCH"
+          # Word splitting of $allowed is intentional.
+          # shellcheck disable=SC2086
+          git add $allowed
+          if git diff --cached --quiet; then
+            echo "Version files already at $VERSION on master (retry after a previous merge), branch points at master."
+          else
+            git commit -q -m "Bump project version to $VERSION"
+          fi
+          git push --force-with-lease origin "HEAD:$BRANCH"
+          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  checks:
+    needs: bump
+    uses: ./.github/workflows/call-checks.yml
+    with:
+      ref: ${{ needs.bump.outputs.branch }}
+
+  build:
+    needs: [checks, bump]
+    uses: ./.github/workflows/call-build.yml
+    with:
+      docker_tag: ${{ needs.bump.outputs.tag }}
+      checkout_ref: ${{ needs.bump.outputs.sha }}
+    secrets: inherit
+
+  merge:
+    name: Squash-merge the bump PR
+    needs: [build, bump]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.bump.outputs.version }}
+      TAG: ${{ needs.bump.outputs.tag }}
+      BRANCH: ${{ needs.bump.outputs.branch }}
+    outputs:
+      tag: ${{ steps.merge.outputs.tag }}
+      sha: ${{ steps.merge.outputs.sha }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Create or reuse the bump PR and squash-merge it
+        id: merge
+        shell: bash
+        run: |
+          git fetch origin master
+          MASTER_VERSION="$(git show FETCH_HEAD:Python/pyproject.toml | sed -n 's/^version = "\([^"]*\)".*/\1/p' | head -n 1)"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if [ "$MASTER_VERSION" = "$VERSION" ]; then
+            echo "Version $VERSION is already on master (retry after a previous merge), skipping the PR."
+            echo "sha=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          PR_NUMBER="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --base master --state open --json number --jq '.[0].number // empty')"
+          if [ -z "$PR_NUMBER" ]; then
+            PR_URL="$(gh pr create --repo "$GITHUB_REPOSITORY" --base master --head "$BRANCH" --title "Bump project version to $VERSION" --body "Automated version bump by pipe-create-release. The creating run's checks and build passed on this branch; squash-merging it is the release gate, after which the $TAG release is created and deployed.")"
+            PR_NUMBER="$(printf '%s' "$PR_URL" | sed 's|.*/||')"
+          fi
+          gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --squash --delete-branch
+          MERGE_SHA="$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json mergeCommit --jq '.mergeCommit.oid')"
+          echo "Merged PR #$PR_NUMBER as $MERGE_SHA"
+          echo "sha=$MERGE_SHA" >> "$GITHUB_OUTPUT"
+
+  release:
+    name: Create GitHub release
+    needs: [merge, bump]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.merge.outputs.tag }}
+      SHA: ${{ needs.merge.outputs.sha }}
+      PRERELEASE: ${{ inputs.prerelease }}
+    steps:
+      - name: Create and publish the release
+        shell: bash
+        run: |
+          args=(--repo "$GITHUB_REPOSITORY" --target "$SHA" --title "$TAG" --generate-notes)
+          if [ "$PRERELEASE" = "true" ]; then
+            args+=(--prerelease)
+          fi
+          gh release create "$TAG" "${args[@]}"
+
+  deploy:
+    needs: [release, merge]
+    uses: ./.github/workflows/call-deploy.yml
+    with:
+      docker_tag: ${{ needs.merge.outputs.tag }}
+      promote_aliases: ${{ !inputs.prerelease }}
+      release_tag: ${{ needs.merge.outputs.tag }}
+    secrets: inherit
