@@ -40,6 +40,11 @@ Two traps:
   column) and count as a missing price; commas are not normalized (no
   thousands/decimal guessing). The row is skipped with the usual
   no-price warning when every price is missing.
+- Missing required columns (points, company, validity) are treated as
+  empty: affected rows drop with missing-data warnings. Completely empty
+  terminal/dropp-off columns (which `read_excel` types as float) are
+  handled the same way, and an empty SEA/RAIL sheet does not break the
+  terminal merge.
 - A dropp row without conversion percents defaults to `0` instead of
   inserting `NULL` into the NOT NULL column after routes were committed.
 

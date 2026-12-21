@@ -53,6 +53,16 @@ def select_cols(processed_df: DataFrame, cols: list[str]):
     return processed_df[processed_df.columns.intersection(cols)]
 
 
+def _as_none_object(series):
+    return series.map(lambda value: None if pd.isna(value) else value).astype(object)
+
+
+def _routes_of_type(routes_df: DataFrame, route_type: RouteType):
+    if route_type in routes_df.index.get_level_values(0):
+        return routes_df.loc[[route_type]]
+    return routes_df.iloc[0:0]
+
+
 def process_numeric_and_string_cols(processed_df: DataFrame, numeric_cols: set[str]):
     string_cols = {col for col in processed_df.columns if col not in numeric_cols}
     numeric_cols = {col for col in numeric_cols if col in processed_df.columns}
@@ -84,6 +94,9 @@ def process_points_services_effectivity(
     UploaderFieldsConfig,
     ws_name: str,
 ):
+    for column in (fields_config.company, fields_config.start_point, fields_config.end_point):
+        processed_df[column] = _as_none_object(processed_df[column])
+
     processed_df[fields_config.company] = (
         processed_df[fields_config.company].apply(none_filter).str.strip().str.upper()
     )
@@ -91,9 +104,11 @@ def process_points_services_effectivity(
     processed_df[fields_config.start_point] = processed_df[fields_config.start_point].apply(none_filter).str.strip()
     processed_df[fields_config.end_point] = processed_df[fields_config.end_point].apply(none_filter).str.strip()
     if fields_config.terminal in processed_df.columns:
+        processed_df[fields_config.terminal] = _as_none_object(processed_df[fields_config.terminal])
         processed_df[fields_config.terminal] = processed_df[fields_config.terminal].str.strip().str.upper()
 
     if fields_config.dropp_off_point in processed_df.columns:
+        processed_df[fields_config.dropp_off_point] = _as_none_object(processed_df[fields_config.dropp_off_point])
         processed_df[fields_config.dropp_off_point] = (
             processed_df[fields_config.dropp_off_point].apply(none_filter).str.strip()
         )
@@ -174,11 +189,23 @@ def process_conversion_percents(
     return processed_df
 
 
+def _ensure_required_columns(df: DataFrame, fields_config: UploaderFieldsConfig):
+    for column in (
+        fields_config.start_point,
+        fields_config.end_point,
+        fields_config.company,
+        fields_config.effective_from,
+        fields_config.effective_to,
+    ):
+        _ensure_column(df, column)
+
+
 def process_dropp_df(processed_dropp_df: DataFrame, warnings, fields_config: UploaderFieldsConfig):
     processed_dropp_df = select_cols(
         processed_dropp_df,
         fields_config.model_dump(exclude={"services", "services_with_container"}).values(),
     )
+    _ensure_required_columns(processed_dropp_df, fields_config)
     processed_dropp_df = process_numeric_and_string_cols(
         processed_dropp_df,
         {
@@ -243,6 +270,8 @@ def process_routes_df(processed_routes_df, route_type: RouteType, warnings, fiel
         processed_routes_df,
         fields_config.model_dump(exclude={"services", "services_with_container"}).values(),
     )
+    _ensure_required_columns(processed_routes_df, fields_config)
+
     processed_routes_df = process_numeric_and_string_cols(
         processed_routes_df,
         {
@@ -635,13 +664,13 @@ async def load_data(  # noqa: C901
     points_df_merged_with_terminal = pd.concat((
         merge_points_with_terminal(
             points_df,
-            routes_with_terminal.loc[[RouteType.SEA]],
+            _routes_of_type(routes_with_terminal, RouteType.SEA),
             fields_config,
             fields_config.end_point,
         ),
         merge_points_with_terminal(
             points_df,
-            routes_with_terminal.loc[[RouteType.RAIL]],
+            _routes_of_type(routes_with_terminal, RouteType.RAIL),
             fields_config,
             fields_config.start_point,
         ),
