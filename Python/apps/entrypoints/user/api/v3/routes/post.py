@@ -10,6 +10,7 @@ from entrypoints.user.dependencies.auth_context import AuthContext, get_auth_con
 from entrypoints.user.schemas.form_requests import CalculateFormRequest
 from services.demo.profit import apply_demo_profit_to_route
 from services.routes.calculation import calculate_routes_stream
+from shared.models.calculate_request import CalculateRequest
 from shared.models.route_entities import RouteResult
 
 router = APIRouter(prefix="/v3/routes", tags=["v3", "routes"])
@@ -35,7 +36,7 @@ async def _apply_demo_transforms_to_route(route: RouteResult, auth: AuthContext)
 
 
 async def _sse_generator(
-    request: CalculateFormRequest,
+    request: CalculateRequest,
     auth: AuthContext,
     last_event_id: int | None = None,
 ) -> AsyncGenerator[ServerSentEvent]:
@@ -85,5 +86,5 @@ async def calculate_sse(
         response.headers["Cache-Control"] = "no-cache"
         response.headers["X-Accel-Buffering"] = "no"
 
-    async for event in _sse_generator(request, auth, last_event_id):
+    async for event in _sse_generator(request.to_domain(), auth, last_event_id):
         yield event

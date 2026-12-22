@@ -5,15 +5,14 @@ from collections.abc import Iterable
 
 from data.fesco import api_client
 from data.internal import aggregators
-from entrypoints.user.schemas.errors import RouteError
-from entrypoints.user.schemas.form_requests import CalculateFormRequest
-from entrypoints.user.schemas.routes import NormalizedRoutes
-from shared.models.route_entities import RouteResult
+from shared.models.calculate_request import CalculateRequest
+from shared.models.errors import ErrorSource, RouteError
+from shared.models.route_entities import NormalizedRoutes, RouteResult
 
 logger = logging.getLogger(__name__)
 
 
-def _strip_demo_fields(routes: NormalizedRoutes, excluded_fields: Iterable[str] | None = None) -> None:
+def strip_demo_fields(routes: NormalizedRoutes, excluded_fields: Iterable[str] | None = None) -> None:
     if excluded_fields is None:
         return
 
@@ -51,42 +50,39 @@ async def _get_routes(
     )
 
 
-def _build_calculation_coros(request: CalculateFormRequest):
-    head_truck = request.headTruck
-    tail_truck = request.tailTruck
-
+def _build_calculation_coros(request: CalculateRequest):
     internal_coros = [
         _get_routes(
             aggregators,
-            request.dispatchDate,
+            request.dispatch_date,
             departure_id,
             destination_id,
-            request.cargoWeight,
-            request.containerType,
-            head_truck=head_truck,
-            tail_truck=tail_truck,
+            request.cargo_weight,
+            request.container_type,
+            head_truck=request.head_truck,
+            tail_truck=request.tail_truck,
         )
-        for destination_id in request.destinationInternalIds
-        for departure_id in request.departureInternalIds
+        for destination_id in request.destination_internal_ids
+        for departure_id in request.departure_internal_ids
     ]
     external_coros = [
         _get_routes(
             api_client,
-            request.dispatchDate,
+            request.dispatch_date,
             departure_id,
             destination_id,
-            request.cargoWeight,
-            request.containerType,
-            head_truck=head_truck,
-            tail_truck=tail_truck,
+            request.cargo_weight,
+            request.container_type,
+            head_truck=request.head_truck,
+            tail_truck=request.tail_truck,
         )
-        for destination_id in request.destinationExternalIds
-        for departure_id in request.departureExternalIds
+        for destination_id in request.destination_external_ids
+        for departure_id in request.departure_external_ids
     ]
     return internal_coros, external_coros
 
 
-async def calculate_routes(request: CalculateFormRequest) -> tuple[list[RouteResult], list[RouteError]]:
+async def calculate_routes(request: CalculateRequest) -> tuple[list[RouteResult], list[RouteError]]:
     internal_coros, external_coros = _build_calculation_coros(request)
 
     logger.info(
@@ -103,7 +99,7 @@ async def calculate_routes(request: CalculateFormRequest) -> tuple[list[RouteRes
 
     routes: list[RouteResult] = []
     errors: list[RouteError] = []
-    source_map = ("internal", "external")
+    source_map: tuple[ErrorSource, ErrorSource] = ("internal", "external")
 
     for is_external, coro_result in result:
         if isinstance(coro_result, BaseException):
@@ -123,9 +119,9 @@ async def calculate_routes(request: CalculateFormRequest) -> tuple[list[RouteRes
     return routes, errors
 
 
-async def calculate_routes_stream(request: CalculateFormRequest):
+async def calculate_routes_stream(request: CalculateRequest):
     internal_coros, external_coros = _build_calculation_coros(request)
-    source_map = ("internal", "external")
+    source_map: tuple[ErrorSource, ErrorSource] = ("internal", "external")
 
     async def _run_tagged(is_external: bool, coro):
         try:

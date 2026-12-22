@@ -6,9 +6,10 @@ from fastapi.sse import ServerSentEvent
 import pytest
 from entrypoints.user.api.v3.routes.post import _sse_generator
 from entrypoints.user.dependencies.auth_context import AuthContext
-from entrypoints.user.schemas.errors import RouteError
 from entrypoints.user.schemas.form_requests import CalculateFormRequest
 from services.routes.calculation import calculate_routes_stream
+from shared.models.calculate_request import CalculateRequest
+from shared.models.errors import RouteError
 from shared.models.route_entities import ContainerItem, PriceItem, RouteResult, RouteSegment
 
 
@@ -59,7 +60,7 @@ def _make_request(
     dest_external=None,
     weight=20000,
     container_type=20,
-) -> CalculateFormRequest:
+) -> CalculateRequest:
     from datetime import date
     return CalculateFormRequest(
         dispatchDate=dispatch_date or date(2024, 6, 15),
@@ -69,7 +70,7 @@ def _make_request(
         destinationExternalIds=dest_external or [],
         cargoWeight=weight,
         containerType=container_type,
-    )
+    ).to_domain()
 
 
 class TestSSEGenerator:

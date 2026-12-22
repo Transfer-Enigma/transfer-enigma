@@ -2,10 +2,9 @@ import json
 
 from pydantic import BaseModel, ConfigDict
 from services.point_synonyms.apply import split_trailing_port
+from shared.models.errors import RouteError
 from shared.models.lang import Lang
 from shared.orm.point_synonym import PointSynonymModel
-
-from .errors import RouteError
 
 
 class CompanyResponse(BaseModel):

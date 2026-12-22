@@ -3,16 +3,13 @@ import datetime
 from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
 
-from fastapi import HTTPException
-from starlette.status import HTTP_500_INTERNAL_SERVER_ERROR
-
 from data.fesco import api_client
 from data.fesco.api_client.transformers.points import transform_points as map_fesco
 from data.internal import aggregators
 from data.internal.aggregators.transformers.points import transform_points as map_custom
 from data.settings.cached import get_setting_cached
-from entrypoints.user.schemas.errors import RouteError
 from services.points.group import group_companies, group_transfers, raw_point_from_dict
+from shared.models.errors import RouteError
 from shared.models.group_points import GroupedPointWithPort
 from shared.orm.company import CompanyModel
 from shared.orm.point import PointModel
@@ -89,7 +86,7 @@ async def fetch_destination_points(
     data: list[Mapping[str, Any]] = []
 
     if not results:
-        raise HTTPException(HTTP_500_INTERNAL_SERVER_ERROR, detail="Unknown error: no results")
+        return [], [RouteError(error_type="RuntimeError", error_text="Unknown error: no results")]
 
     fesco_points_array: list[Iterator[dict[str, Any]] | BaseException]
     custom_points, *fesco_points_array = results
