@@ -1,19 +1,18 @@
-from entrypoints.admin.schemas.data_browser import (
-    CachePolicyPatch,
-    CachePolicyResponse,
-)
 from services.crud.base import CRUDBase, FilterDef
+from shared.models.crud.cache_policies import CachePolicyPatch
 from shared.orm.cache_policy import CachePolicyModel
 
 
-class CRUDCachePolicies(CRUDBase):
+class CRUDCachePolicies(CRUDBase[CachePolicyModel, CachePolicyPatch, CachePolicyPatch]):
+    # Only list/get/patch are exposed; create/update stay bound to the patch
+    # DTO because the factory never registers them for this resource.
     model = CachePolicyModel
+    create_schema = CachePolicyPatch
     patch_schema = CachePolicyPatch
-    response_schema = CachePolicyResponse
-    list_filters = [
-        FilterDef("source", "source", "like"),
-        FilterDef("entity", "entity", "eq"),
-    ]
+    list_filters = (
+        FilterDef("source", (CachePolicyModel.source,), "like", description="Filter by source"),
+        FilterDef("entity", (CachePolicyModel.entity,), "eq", description="Filter by entity"),
+    )
 
 
 crud_cache_policies = CRUDCachePolicies()

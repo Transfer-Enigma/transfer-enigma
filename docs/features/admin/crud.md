@@ -2,8 +2,11 @@
 
 Admin data-browser API. Routes: `entrypoints/admin/api/data_browser.py`,
 prefix `/db` (auto-discovered), JWT via `Depends(request_auth)`. Currency
-note: CRUD payloads are not currency-normalized yet (loader paths
-normalize to UPPERCASE, see [`data-import.md`](./data-import.md)).
+codes in CRUD payloads are normalized to UPPERCASE in the DTO validators
+(`shared/models/crud/`), like the loader paths (see
+[`data-import.md`](./data-import.md)). Item routes use a generic
+`{entity_id}` path parameter in OpenAPI (URLs unchanged); effective
+dates are serialized date-only (`YYYY-MM-DD`).
 
 ## Resources
 
@@ -16,49 +19,71 @@ normalize to UPPERCASE, see [`data-import.md`](./data-import.md)).
 | Services | `GET/POST /db/services`, `GET/PUT/PATCH/DELETE /db/services/{id}` | `name, internal_name, description, hint?, mandatory, default` |
 | Drop-off | `GET/POST /db/drop-off`, `GET/PUT/PATCH/DELETE /db/drop-off/{id}` | `container_id, company_id, dates, price, currency` |
 | Settings | `GET/POST /db/settings`, `GET/PUT/PATCH/DELETE /db/settings/{id}` | `group, name, description?, value_type, value?` |
-| Cache Policies | `GET/POST /admin/api/cache/policies`, `GET/PATCH/DELETE /admin/api/cache/policies/{id}`, `POST .../{id}/invalidate`, `POST .../invalidate` | `source, entity, enabled, ttl`; details in [`../caching.md`](../caching.md) |
+| Cache Policies | `GET /admin/api/cache/policies`, `GET/PATCH /admin/api/cache/policies/{id}`, `POST .../{id}/invalidate`, `POST .../invalidate` | `source, entity, enabled, ttl`; details in [`../caching.md`](../caching.md) |
 
 Point-synonym rules are CRUD resources too (`/db/point-synonyms`); their
 validation specifics live in [`../point-synonyms.md`](../point-synonyms.md).
 
 ## Architecture
 
-- `api/data_browser.py`: thin route definitions only, delegates to the
-  service layer.
-- `schemas/data_browser.py`: all Pydantic request/response models with
-  `from_model()` classmethods.
-- `services/crud/base.py`: generic `CRUDBase` template (ABC) with `list`,
-  `get`, `create`, `update`, `patch`, `delete`, plus filter definitions
-  via `FilterDef`.
-- `services/crud/<entity>.py`: per-entity services overriding
-  `_build_instance`, `_apply_update`, `_apply_patch` for entity-specific
-  conversion (strip, enum/date parsing, nested prices/services).
+Three layers, strictly downward imports:
 
-New resources follow this shape: schema with `from_model()` in
-`schemas/data_browser.py`, service in `services/crud/` on `CRUDBase`, thin
-routes in `data_browser.py`.
+- `entrypoints/admin/api/crud_factory.py`: `register_crud_routes()` — one
+  generic factory registering list/get/create/update/patch/delete per
+  resource (auth/session dependencies, payload → DTO, ORM → Response,
+  domain-error mapping, optional `on_write` hook). It validates the
+  resource configuration at import time (schema fields vs. model columns,
+  filter columns, unique fields). `api/data_browser.py` is only the
+  registration calls plus the explicit route-segments `stats` handler
+  (registered before the factory's `{entity_id}` routes).
+- `entrypoints/admin/schemas/data_browser.py`: response models only
+  (`from_attributes=True`); no manual `from_model()` factories.
+- `shared/models/crud/<entity>.py`: input DTOs (`*Create` plus explicit
+  all-optional `*Patch` classes sharing validators via a common base;
+  Patch differs explicitly for point-synonyms, route-segments and
+  cache-policies).
+  Normalization lives here: strip, typed `date`/enum fields, UPPERCASE
+  currencies. Services and the entrypoint factory both import these DTOs.
+- `services/crud/base.py`: generic
+  `CRUDBase[ModelT, CreateT, PatchT]` returning ORM instances, with typed
+  hooks (`validate_create/update/patch`, `before_delete`, `on_create/on_update`;
+  `patch_nullable_fields` lists fields PATCH may clear with `""`) and
+  `FilterDef` list filters (typed query params,
+  optional enum conversion, multi-column OR). Domain errors
+  (`CrudNotFoundError` → 404, `CrudConflictError` → 409,
+  `CrudForbiddenError` → 403, `CrudValidationError` → 400) are defined in
+  `services/crud/exceptions.py` and mapped by the factory.
+- `services/crud/<entity>.py`: declarative subclass per entity (model,
+  DTOs, filters) plus hooks only for entity rules.
+
+New resources follow this shape: input DTOs in `shared/models/crud/`,
+response schema in `schemas/data_browser.py`, declarative service on
+`CRUDBase`, one `register_crud_routes()` call.
 
 ## Route segments (composite)
 
-`crud_route_segments.py` overrides `create`/`update` to handle nested
-`prices[]` and `services[]` (fully replaced on PUT); PATCH touches only
-route-level fields. `get` eager-loads relations with `selectinload`.
-`RouteSegmentListResponse` includes `is_through` and `container_owner`;
-`GET /db/route-segments/stats` returns totals, type/through/owner
-distribution, and top-20 companies.
+`crud_route_segments.py` handles nested `prices[]` and `services[]` via the
+`on_create`/`on_update` hooks (fully replaced on PUT); PATCH touches only
+route-level fields. `load_options` eager-loads relations with
+`selectinload` on get (and after writes). `RouteSegmentListResponse`
+includes `is_through` and `container_owner`; `GET /db/route-segments/stats`
+returns totals, type/through/owner distribution, and top-20 companies
+(the service returns a typed `RouteSegmentStats` dataclass).
 
 ## Settings CRUD
 
 In `services/crud/settings.py`:
 
 - Value validation goes through `parse_setting_value` in
-  `shared/models/setting.py` (the same function `SettingItem` uses);
-  failures raise 422.
-- Create/update validate against the request's `value_type`. PATCH is
-  overridden: it loads the model first and validates the new value
-  against the model's existing `value_type`.
+  `shared/models/setting.py` (the same function `SettingItem` uses) in the
+  `validate_create`/`validate_update`/`validate_patch` hooks; failures
+  raise a domain validation error (HTTP 400 via the factory).
+- Create/update validate against the request's `value_type`. PATCH
+  validates the new value against `value_type` from the request or, when
+  omitted, the model's existing `value_type`.
 - Locked settings (`model.locked`): group/name/type changes and deletion
   are 403; only `value` is editable.
-- Writes sync the Redis cache via `BackgroundTasks`
-  (`set_settings_cache` / `delete_settings_cache`), including deleting
+- Writes sync the Redis cache via the factory's `on_write` hook
+  (`_sync_settings_cache` in `api/data_browser.py`, `BackgroundTasks` +
+  `set_settings_cache` / `delete_settings_cache`), including deleting
   the old key after a group/name rename.

@@ -1,6 +1,6 @@
 import json
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, ConfigDict, field_validator
 from shared.orm.setting import SettingModel, SettingType
 
 
@@ -36,6 +36,8 @@ def parse_setting_value(  # noqa: C901
 
 
 class SettingItem(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     group: str
     name: str
     value_type: SettingType
