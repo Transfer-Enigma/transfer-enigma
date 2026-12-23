@@ -1,11 +1,13 @@
 import { createDemoGuest, deleteDemoGuest, listDemoGuests, updateDemoGuest } from "@/api/DemoGuests";
 import type { IDemoGuest } from "@/interfaces/DemoGuest";
+import { hasPermission } from "@/services/Auth";
 import { FormEvent, useEffect, useState } from "react";
 
 const MAIN_CURRENCIES = [ "USD", "EUR", "RUB", "CNY" ];
 const emptyForm = { uid: "", sea_profit: "0", sea_profit_currency: "USD", rail_profit: "0", rail_profit_currency: "USD" };
 
 export default function DemoGuests() {
+    const canWrite = hasPermission("demo.write");
     const [ guests, setGuests ] = useState<IDemoGuest[]>([]);
     const [ currencies, setCurrencies ] = useState<string[]>(MAIN_CURRENCIES);
     const [ form, setForm ] = useState(emptyForm);
@@ -126,7 +128,7 @@ export default function DemoGuests() {
             {message && <div className="message success">{message}</div>}
             {error && <div className="message error">{error}</div>}
 
-            <form onSubmit={ handleSubmit } className="button-group">
+            {canWrite && (<form onSubmit={ handleSubmit } className="button-group">
                 <label>
                     UID
                     <input
@@ -170,7 +172,7 @@ export default function DemoGuests() {
                 </label>
                 <button type="submit">{ editingId ? "Сохранить" : "Добавить" }</button>
                 {editingId && <button type="button" onClick={ resetForm }>Отмена</button>}
-            </form>
+            </form>)}
 
             <table>
                 <thead>
@@ -190,8 +192,12 @@ export default function DemoGuests() {
                             <td>{ guest.rail_profit } { guest.rail_profit_currency }</td>
                             <td><code>/demo/{ guest.uid }</code></td>
                             <td>
-                                <button type="button" onClick={ () => handleEdit(guest) }>Изменить</button>
-                                <button type="button" onClick={ () => void handleDelete(guest) }>Удалить</button>
+                                {canWrite && (
+                                    <>
+                                        <button type="button" onClick={ () => handleEdit(guest) }>Изменить</button>
+                                        <button type="button" onClick={ () => void handleDelete(guest) }>Удалить</button>
+                                    </>
+                                )}
                             </td>
                         </tr>
                     ))}

@@ -6,6 +6,7 @@ import {
 } from "@/api/CachePolicies";
 import type { ICachePolicy, ICachePolicyPatch } from "@/interfaces/CachePolicy";
 import { CacheEntity } from "@/interfaces/CachePolicy";
+import { hasPermission } from "@/services/Auth";
 import { ChangeEvent, useEffect, useState } from "react";
 
 const emptyForm = {
@@ -25,6 +26,8 @@ export default function CachePolicies() {
     const [ message, setMessage ] = useState<string | null>(null);
     const [ error, setError ] = useState<string | null>(null);
     const [ sourceFilter, setSourceFilter ] = useState("");
+    const canWrite = hasPermission("cache.write");
+    const canInvalidate = hasPermission("cache.invalidate");
 
     const loadPolicies = async () => {
         setLoading(true);
@@ -152,9 +155,11 @@ export default function CachePolicies() {
             {error && <div className="message error">{error}</div>}
 
             <div className="button-group" style={ { marginBottom: "1rem", gap: "0.5rem" } }>
-                <button type="button" onClick={ () => void handleInvalidateAll() } disabled={ loading }>
-                    Инвалидировать весь кэш
-                </button>
+                {canInvalidate && (
+                    <button type="button" onClick={ () => void handleInvalidateAll() } disabled={ loading }>
+                        Инвалидировать весь кэш
+                    </button>
+                )}
                 <input
                     placeholder="Фильтр по source или entity"
                     value={ sourceFilter }
@@ -222,7 +227,7 @@ export default function CachePolicies() {
                                     )}
                                 </td>
                                 <td>
-                                    {isEditingThis ? null : (
+                                    {isEditingThis || !canInvalidate ? null : (
                                         <button
                                             type="button"
                                             onClick={ () => void handleInvalidatePolicy(policy) }
@@ -248,7 +253,7 @@ export default function CachePolicies() {
                                                 Отмена
                                             </button>
                                         </>
-                                    ) : (
+                                    ) : canWrite ? (
                                         <>
                                             <button
                                                 type="button"
@@ -257,7 +262,7 @@ export default function CachePolicies() {
                                                 Изменить
                                             </button>
                                         </>
-                                    )}
+                                    ) : null}
                                 </td>
                             </tr>
                         );

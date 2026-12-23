@@ -8,7 +8,7 @@ from starlette.status import (
     HTTP_503_SERVICE_UNAVAILABLE,
 )
 
-from entrypoints.admin.dependencies.auth import request_auth
+from entrypoints.admin.dependencies.auth import require_permission
 from services.routes_loading.data_downloader import (
     DataDownloader,
     FileDownloader,
@@ -21,6 +21,7 @@ from shared.config import get_settings
 from shared.database import get_database
 from shared.exceptions.routes_loading import PointsWithNanException
 from shared.models.upoader_fields_config import UploaderFieldsConfig
+from shared.security import AuthenticatedPrincipal
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/data")
@@ -29,7 +30,7 @@ settings = get_settings()
 
 @router.post("/update-from-gsheets")
 async def update_from_gsheets(
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.import"))],
     fields_config: Annotated[UploaderFieldsConfig, Depends(get_fields_config)],
     db_session: Annotated[AsyncSession, Depends(get_database().session)],
     gsheets_url: str = settings.DEFAULT_GSHEETS_URL,
@@ -73,6 +74,7 @@ async def update_from_gsheets_with_custom_fields(  # TODO: split it by worksheet
     synonyms_ws_name: str | None = settings.DEFAULT_SYNONYMS_WS,
     load_on_warnings: bool = True,
     data_file: Annotated[bytes | None, File()] = None,
+    _: Annotated[AuthenticatedPrincipal | None, Depends(require_permission("data.import"))] = None,
 ):
     # TODO: errors mapping
     data_downloader: DataDownloader

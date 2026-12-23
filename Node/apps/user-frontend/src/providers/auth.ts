@@ -3,7 +3,7 @@ import { useFeatureFlags } from "@/stores/featureFlags";
 import { useUser } from "@/stores/user";
 import { useRouter } from "@/stores/router";
 import { gotoAuthForm, gotoHome } from "@/services/redirects";
-import { updateUser } from "@/services/auth";
+import { logout, updateUser } from "@/services/auth";
 import { watch } from "vue";
 
 import type { IUser } from "@/interfaces/User";
@@ -42,13 +42,26 @@ async function provideUser(newUser: IUser | null, newRouteName?: RouteRecordName
 
     useDemoAuth().clearDemo();
 
-    if (newRouteName === "calculator" && !newUser)
-        try {
-            await updateUser();
-        } catch (e) {
-            console.log(e);
+    if (newRouteName === "calculator") {
+        if (!newUser)
+            try {
+                await updateUser();
+            } catch (e) {
+                console.log(e);
+                gotoAuthForm();
+                return;
+            }
+
+        const currentUser = useUser().user;
+        if (currentUser?.permissions && !currentUser.permissions.includes("calculator.access")) {
+            await logout();
             gotoAuthForm();
         }
-    else if (newRouteName === "login" && newUser)
-        gotoHome();
+    }
+    else if (newRouteName === "login" && newUser) {
+        if (newUser.permissions && !newUser.permissions.includes("calculator.access"))
+            await logout();
+        else
+            gotoHome();
+    }
 }

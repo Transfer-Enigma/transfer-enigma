@@ -1,4 +1,5 @@
 import os
+import tempfile
 from collections.abc import AsyncGenerator
 
 import pytest_asyncio
@@ -26,12 +27,15 @@ os.environ["DEFAULT_TRUCK_ROUTES_WS"] = "truck"
 os.environ["DEFAULT_DROPP_ROUTES_WS"] = "dropp"
 os.environ["DEFAULT_POINTS_WS"] = "points"
 os.environ["DEFAULT_SERVICES_WS"] = "services"
+os.environ["LOG_DIR"] = tempfile.mkdtemp(prefix="transfer-enigma-test-logs-")
 
 from shared.database import Base, Database  # noqa: E402
 
 
 @pytest_asyncio.fixture
 async def sqlite_db() -> AsyncGenerator[Database]:
+    import shared.orm  # noqa: F401
+
     engine = create_async_engine("sqlite+aiosqlite://", echo=False)
     sessionmaker = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
 

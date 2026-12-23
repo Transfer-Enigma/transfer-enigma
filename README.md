@@ -32,6 +32,7 @@ Operators maintain the data behind the calculator:
 - Manage points (including name synonyms), companies, containers,
   services, and drop-off charges.
 - Create and tune partner demo links, feature flags, and cache policies.
+- Manage user accounts, customizable roles, and API keys.
 
 ## Architecture in brief
 

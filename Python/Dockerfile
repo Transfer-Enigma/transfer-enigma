@@ -83,7 +83,9 @@ ENV PATH="${APP_DIR}/.venv/bin:$PATH"
 
 COPY ./apps/ ./apps/
 COPY ./tests/ ./tests/
+COPY ./cli/ ./cli/
+ENV PYTHONPATH="/workspace:/workspace/apps"
 
 ENTRYPOINT ["python3", "-m", "pytest"]
 # ENV does not work properly in JSON mode
-CMD ["/workspace/tests", "-v", "--tb=short", "--override-ini=pythonpath=/workspace/apps", "--override-ini=asyncio_mode=auto", "--rootdir=/workspace"]
+CMD ["/workspace/tests", "-v", "--tb=short", "--override-ini=asyncio_mode=auto", "--rootdir=/workspace"]

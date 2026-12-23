@@ -24,8 +24,10 @@ class Settings(BaseSettings):
     DB_LOG_OUTPUT: str = "both"
 
     # AUTH
-    admin_login: str
-    admin_password: str
+    # Optional bootstrap credentials: the initializer creates this admin
+    # account only when both values are set.
+    admin_login: str | None = None
+    admin_password: str | None = None
     jwt_algorithm: str
     authjwt_secret_key: str
     access_token_expire_minutes: int

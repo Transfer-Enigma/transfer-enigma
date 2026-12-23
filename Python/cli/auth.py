@@ -13,21 +13,37 @@ def _token_path() -> Path:
     return Path(get_cli_settings().TOKEN_FILE).expanduser()
 
 
-def get_stored_token() -> str | None:
+def _read_stored() -> dict:
     path = _token_path()
     if not path.exists():
-        return None
+        return {}
     try:
         data = json.loads(path.read_text())
-        return data.get("access_token")
+        return data if isinstance(data, dict) else {}
     except (json.JSONDecodeError, KeyError):
-        return None
+        return {}
+
+
+def _write_stored(data: dict) -> None:
+    path = _token_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data))
+
+
+def get_stored_token() -> str | None:
+    return _read_stored().get("access_token")
+
+
+def get_stored_api_key() -> str | None:
+    return _read_stored().get("api_key")
 
 
 def store_token(access_token: str) -> None:
-    path = _token_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"access_token": access_token}))
+    _write_stored({"access_token": access_token})
+
+
+def store_api_key(api_key: str) -> None:
+    _write_stored({"api_key": api_key})
 
 
 def clear_token() -> None:
@@ -38,6 +54,16 @@ def clear_token() -> None:
 
 def make_cookie_header(token: str) -> dict[str, str]:
     return {"Cookie": f"access_token_cookie={token}"}
+
+
+def make_auth_header() -> dict[str, str]:
+    api_key = get_stored_api_key()
+    if api_key:
+        return {"X-API-Key": api_key}
+    token = get_stored_token()
+    if token:
+        return make_cookie_header(token)
+    raise RuntimeError("Not authenticated. Run 'python -m cli login' first.")
 
 
 async def login(api_url: str, username: str, password: str) -> str:
@@ -62,10 +88,9 @@ async def login(api_url: str, username: str, password: str) -> str:
             return token
 
 
-def ensure_token() -> str:
-    token = get_stored_token()
-    if not token:
-        raise RuntimeError(
-            "Not authenticated. Run 'python -m cli login' first."
-        )
-    return token
+async def validate_api_key(api_url: str, api_key: str) -> None:
+    async with aiohttp.ClientSession(headers={"X-API-Key": api_key}) as session:
+        async with session.get(f"{api_url}/me") as resp:
+            if resp.status != 200:
+                body = await resp.text()
+                raise RuntimeError(f"API key validation failed (HTTP {resp.status}): {body}")

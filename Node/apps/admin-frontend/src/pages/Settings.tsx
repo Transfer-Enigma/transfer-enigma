@@ -1,5 +1,6 @@
 import { createSetting, deleteSetting, listSettings, updateSetting } from "@/api/Settings";
 import type { ISetting } from "@/interfaces/Setting";
+import { hasPermission } from "@/services/Auth";
 import { ChangeEvent, FormEvent, useEffect, useState } from "react";
 
 const VALUE_TYPES = [ "BOOL", "INT", "FLOAT", "STRING", "JSON" ] as const;
@@ -14,6 +15,7 @@ export default function Settings() {
     const [ error, setError ] = useState<string | null>(null);
     const [ groupFilter, setGroupFilter ] = useState("");
     const [ searchFilter, setSearchFilter ] = useState("");
+    const canWrite = hasPermission("settings.write");
 
     const loadSettings = async () => {
         setLoading(true);
@@ -142,7 +144,7 @@ export default function Settings() {
                 <button type="button" onClick={ () => { setGroupFilter(""); setSearchFilter(""); void loadSettings(); } }>Сбросить</button>
             </form>
 
-            <form onSubmit={ handleSubmit } className="button-group">
+            {canWrite && (<form onSubmit={ handleSubmit } className="button-group">
                 <label>
                     Group
                     <input value={ form.group } onChange={ e => setForm({ ...form, group: e.target.value }) } placeholder="general" disabled={ isLockedEditing } />
@@ -167,7 +169,7 @@ export default function Settings() {
                 </label>
                 <button type="submit">{ editingId ? "Сохранить" : "Добавить" }</button>
                 {editingId && <button type="button" onClick={ resetForm }>Отмена</button>}
-            </form>
+            </form>)}
 
             <table>
                 <thead>
@@ -193,8 +195,12 @@ export default function Settings() {
                             <td style={ { maxWidth: "200px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }>{ setting.value }</td>
                             <td>{ setting.locked ? "🔒" : "" }</td>
                             <td>
-                                <button type="button" onClick={ () => handleEdit(setting) }>Изменить</button>
-                                {!setting.locked && <button type="button" onClick={ () => void handleDelete(setting) }>Удалить</button>}
+                                {canWrite && (
+                                    <>
+                                        <button type="button" onClick={ () => handleEdit(setting) }>Изменить</button>
+                                        {!setting.locked && <button type="button" onClick={ () => void handleDelete(setting) }>Удалить</button>}
+                                    </>
+                                )}
                             </td>
                         </tr>
                     ))}

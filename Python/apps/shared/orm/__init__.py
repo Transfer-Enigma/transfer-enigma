@@ -7,6 +7,7 @@ from .demo_guest import DemoGuestModel
 from .drop import DropModel
 from .point import PointModel
 from .point_synonym import PointSynonymApplyMode, PointSynonymModel
+from .role import RoleModel
 from .route import (
     ContainerOwner,
     ContainerShipmentTerms,
@@ -18,6 +19,7 @@ from .route import (
 )
 from .service import ServiceModel
 from .setting import SettingModel, SettingType
+from .user import UserModel
 
 __all__ = [
     "Base",
@@ -34,10 +36,12 @@ __all__ = [
     "PointSynonymApplyMode",
     "PointSynonymModel",
     "PriceModel",
+    "RoleModel",
     "RouteModel",
     "RouteType",
     "ServiceModel",
     "ServicePriceModel",
     "SettingModel",
     "SettingType",
+    "UserModel",
 ]

@@ -35,14 +35,14 @@ Rules:
 
 | Directory | Holds |
 |---|---|
-| `api/` | Axios clients: `Auth.ts`, `Data.ts`, `DemoGuests.ts`, `Settings.ts`, `CachePolicies.ts`, `PointSynonyms.ts` |
+| `api/` | Axios clients: `Auth.ts`, `Data.ts`, `DemoGuests.ts`, `Settings.ts`, `CachePolicies.ts`, `PointSynonyms.ts`, `Users.ts`, `Roles.ts` |
 | `services/` | auth service and data processing above the API layer |
 | `widgets/` | `LoginForm`, `Sidebar` |
 | `components/` | reusable UI components |
 | `pages/` | route screens (see below) |
 | `layouts/` | `MainLayout`, `EmptyLayout` |
-| `interfaces/` | shared types: `Auth`, `Setting`, `DemoGuest`, `CachePolicy`, `PointSynonym`, `Data` |
-| `providers/` | `RequireAuth` route guard |
+| `interfaces/` | shared types: `Auth`, `Setting`, `DemoGuest`, `CachePolicy`, `PointSynonym`, `Data`, `User`, `Role` |
+| `providers/` | `RequireAuth` route guard (login + effective permissions from `/me`; the backend re-checks every permission, the guard only drives UX) |
 | `resources/` | static resources |
 
 ### Pages
@@ -56,6 +56,8 @@ Rules:
 | `PointSynonyms` | CRUD for point synonym rules: see [`features/point-synonyms.md`](./features/point-synonyms.md) |
 | `Settings` | settings CRUD |
 | `CachePolicies` | cache policy management: see [`features/caching.md`](./features/caching.md) |
+| `Users` | user accounts and API-key lifecycle (key shown once on create/rotate) |
+| `Roles` | customizable roles: permission checkboxes from the backend catalog |
 
 New admin functionality: types to `interfaces/`, raw calls to `api/`,
 processing to `services/`, screen composition to `pages/` over `widgets/`
@@ -96,6 +98,13 @@ TypeScript + Bootstrap 5.
   `<script setup>` level, not in `onMounted`.
 - `fetchAsJSON()` reads the demo-auth store synchronously before `await`;
   it works from setup, lifecycle hooks, and event handlers.
+
+### Auth flow (frontend)
+
+- `providers/auth.ts` sends a logged-in user without the
+  `calculator.access` permission back to the login form (and logs them out);
+  older `/me` responses without a permissions list are treated as allowed.
+  The demo route bypasses this entirely, as before.
 
 ### Demo flow (frontend)
 

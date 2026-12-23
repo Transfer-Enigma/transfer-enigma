@@ -4,8 +4,8 @@ import "rsuite/Button/styles/index.css";
 import "rsuite/Col/styles/index.css";
 import "rsuite/Row/styles/index.css";
 import "@/resources/scss/sidebar_style.scss";
-import { ROUTES } from "@/constants";
-import { logout, getUserName, isAuth } from "@/services/Auth";
+import { ADMIN_PANEL_PERMISSIONS, DATA_IMPORT_PERMISSIONS, ROUTES } from "@/constants";
+import { logout, getUserName, getRoleName, hasAnyPermission, hasPermission, isAuth } from "@/services/Auth";
 import { useEffect, useState, FormEvent } from "react";
 import { NavLink } from "react-router-dom";
 import { Col, Row } from "rsuite";
@@ -13,17 +13,21 @@ import { Col, Row } from "rsuite";
 
 export default function Sidebar() {
     const [ currentUser, setCurrentUser ] = useState(getUserName);
+    const [ currentRole, setCurrentRole ] = useState(getRoleName);
     const [ show, setShow ] = useState(false);
 
     useEffect(() => {
-        if (isAuth())
+        if (isAuth()) {
             setCurrentUser(getUserName());
+            setCurrentRole(getRoleName());
+        }
     }, []);
 
     const handleSubmit = async (e: FormEvent) => {
         e.preventDefault();
         await logout();
         setCurrentUser(null);
+        setCurrentRole(null);
     };
 
 
@@ -36,19 +40,21 @@ export default function Sidebar() {
             <div className="mobile-space"></div>
 
             <div className="nav-block">
-                <NavLink to={ ROUTES.DASHBOARD } className="nav-btn">Панель инструментов</NavLink>
+                {hasAnyPermission(ADMIN_PANEL_PERMISSIONS) && <NavLink to={ ROUTES.DASHBOARD } className="nav-btn">Панель инструментов</NavLink>}
                 <div className="nav-btn disabled">Управление маршрутами</div>
                 <div className="nav-btn disabled">Управление точками</div>
-                <NavLink to={ ROUTES.DATA_IMPORT } className="nav-btn">Загрузка данных</NavLink>
-                <NavLink to={ ROUTES.DEMO_GUESTS } className="nav-btn">Демо-ссылки</NavLink>
-                <NavLink to={ ROUTES.SYNONYMS } className="nav-btn">Синонимы точек</NavLink>
-                <NavLink to={ ROUTES.SETTINGS } className="nav-btn">Настройки</NavLink>
-                <NavLink to={ ROUTES.CACHE } className="nav-btn">Кэш</NavLink>
+                {hasAnyPermission(DATA_IMPORT_PERMISSIONS) && <NavLink to={ ROUTES.DATA_IMPORT } className="nav-btn">Загрузка данных</NavLink>}
+                {hasPermission("demo.read") && <NavLink to={ ROUTES.DEMO_GUESTS } className="nav-btn">Демо-ссылки</NavLink>}
+                {hasPermission("data.read") && <NavLink to={ ROUTES.SYNONYMS } className="nav-btn">Синонимы точек</NavLink>}
+                {hasPermission("settings.read") && <NavLink to={ ROUTES.SETTINGS } className="nav-btn">Настройки</NavLink>}
+                {hasPermission("cache.read") && <NavLink to={ ROUTES.CACHE } className="nav-btn">Кэш</NavLink>}
+                {hasPermission("users.read") && <NavLink to={ ROUTES.USERS } className="nav-btn">Пользователи</NavLink>}
+                {hasPermission("roles.read") && <NavLink to={ ROUTES.ROLES } className="nav-btn">Роли</NavLink>}
             </div>
 
             <div>
                 <Row className="authentication-block">
-                    <Col><div className="nav-btn">{ currentUser }</div></Col>
+                    <Col><div className="nav-btn">{ currentUser }{ currentRole ? ` (${currentRole})` : "" }</div></Col>
                     <Col><button onClick={ handleSubmit } className="nav-btn">Выйти</button></Col>
                 </Row>
 

@@ -6,7 +6,7 @@ from fastapi.params import Depends, File
 from fastapi.responses import StreamingResponse
 from starlette.status import HTTP_200_OK, HTTP_500_INTERNAL_SERVER_ERROR
 
-from entrypoints.admin.dependencies.auth import request_auth
+from entrypoints.admin.dependencies.auth import require_permission
 from entrypoints.admin.responses_fabric import (
     create_an_error_descriptor_from_an_exception,
     create_multi_error_response_from_an_array_of_exceptions,
@@ -18,6 +18,7 @@ from entrypoints.admin.schemas.responses import (
 )
 from services.db_management import clear_database_data, create_db_dump, load_db_dump
 from shared.database import Database, get_database
+from shared.security import AuthenticatedPrincipal
 
 router = APIRouter(prefix="/db")
 
@@ -36,7 +37,7 @@ router = APIRouter(prefix="/db")
     HTTP_500_INTERNAL_SERVER_ERROR: {"model": DetailErrorResponse[ErrorDescriptor]},
 })
 async def make_db_dump(
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("db.dump"))],
     db: Annotated[Database, Depends(get_database)],
     structure: bool = True,
 ):
@@ -59,7 +60,7 @@ async def make_db_dump(
     HTTP_500_INTERNAL_SERVER_ERROR: {"model": DetailErrorResponse[ErrorDescriptor]},
 })
 async def erase_all_data(
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("db.erase"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -79,7 +80,7 @@ async def erase_all_data(
     },
 })
 async def load_dump(
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("db.load"))],
     dump_file: Annotated[bytes, File()],
     db: Annotated[Database, Depends(get_database)],
 ):

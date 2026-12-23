@@ -17,7 +17,7 @@ Docker network (see the infrastructure doc for exposure).
 | auth | `entrypoints.auth.main:app` | 8081 | login, token refresh, logout, current user |
 | user | `entrypoints.user.main:app` | 8080 | route calculator API (routes, points, rates, demo) |
 | admin | `entrypoints.admin.main:app` | 8082 | data management: imports, CRUD, demo guests, cache policies |
-| initializer | `entrypoints.initializer.main` | one-shot | seeds settings and cache policies, then exits |
+| initializer | `entrypoints.initializer.main` | one-shot | seeds settings, cache policies, system roles, and the optional bootstrap admin, then exits |
 
 Router auto-discovery: any module under an entrypoint's `api/` exposing
 `router = APIRouter(...)` is picked up automatically. New user-facing
@@ -108,8 +108,33 @@ Current exceptions (verified in code; do not add new ones):
 
 ## Auth and demo guests (backend)
 
+- Accounts live in the `users` table and reference a customizable `roles`
+  row (`shared/security.py` holds the permission catalog). Each user has
+  exactly one auth method: `password` (JWT) or `api_key` (single key,
+  presented in the `X-API-Key` header; only its HMAC-SHA256 hash is stored).
 - Login sets httpOnly JWT access and refresh cookies; the frontend refreshes
-  via `POST /token/refresh`.
+  via `POST /token/refresh`. Tokens carry `uid`, `role_id`, `role_slug`, and
+  `token_version` claims; credential or method changes bump `token_version`
+  and invalidate outstanding tokens. The env pair `admin_login`/
+  `admin_password` is optional: only when both are set does the initializer
+  (not the auth service) seed the system roles and create that account as
+  `admin`, and only if no such user exists yet — login never falls back to
+  the env pair. `GET /me`
+  resolves either an API key or a JWT and returns the effective permissions.
+- The permission catalog in `shared/security.py` is the set of codes endpoint
+  checks can use; the system `admin` role holds `*` (all current and future
+  codes). Custom roles grant a subset. Role membership is assignable per
+  user, so new roles need no code change.
+- The admin service resolves a principal per request (`X-API-Key` first,
+  then JWT, both re-checked against the DB for account state, method, and
+  `token_version`; an invalid API key never falls back to the JWT) and
+  gates every endpoint with `require_permission(...)`: справочники
+  `data.read/write` (the `/db/settings` block is `settings.read/write`),
+  `data.import`, `db.dump/load/erase`, cache `read/invalidate/write`,
+  and demo guests `demo.read/write`. User and role management lives in
+  `api/users.py` / `api/roles.py` (`users.read/write`, `roles.read/write`);
+  the initializer seeds system roles plus the optional bootstrap admin
+  (see `services/users/seed.py`).
 - Demo users authenticate with the `X-Demo-User-UID` header only: the auth
   service is not involved. `get_auth_context` (in `entrypoints/user`) checks
   the header first, falls through to JWT via `request_auth` when the header
@@ -117,6 +142,10 @@ Current exceptions (verified in code; do not add new ones):
   anonymous context), and returns an `AuthContext` with profit overrides.
 - V2 endpoints depend on `get_auth_context`; demo endpoints are
   `POST /api/v2/demo/validate` and `GET /api/v2/demo/feature-flags`.
+  The same context now also carries the authenticated principal (API key
+  first, then JWT, both resolved against the DB): a non-demo caller needs
+  the `calculator.access` permission, otherwise the dependency returns 403.
+  Demo contexts keep zero permissions and their profit/blur behaviour.
 - Profits (`sea_profit`, `rail_profit`) are applied in `services/demo/` for
   demo users only. Blurred company display is a frontend concern.
 
@@ -169,6 +198,9 @@ source?)`: services raise without `source`; points handlers pass
   already enforces the values (a `CHECK` is a no-op for enums, and
   `check_constraint` is not even a recognized `Enum` kwarg). Applied
   migrations are history and keep their flags.
+- `users` and `roles` tables back accounts and customizable roles: a user
+  references a role by `role_id`, and the role carries its permission list.
+  System roles (`admin`, `manager`, `user`) are seeded by the migration.
 - ORM float columns pin `Float` explicitly: `mapped_column()` without a type
   resolves to `Double` (`DOUBLE` on MariaDB) while the migrations use
   `sa.Float()` (`FLOAT`, single precision), so autogenerate perpetually
