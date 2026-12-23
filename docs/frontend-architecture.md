@@ -35,13 +35,13 @@ Rules:
 
 | Directory | Holds |
 |---|---|
-| `api/` | Axios clients: `Auth.ts`, `Data.ts`, `DemoGuests.ts`, `Settings.ts`, `CachePolicies.ts`, `PointSynonyms.ts` |
+| `api/` | Axios clients: `Auth.ts`, `Data.ts`, `DemoGuests.ts`, `Settings.ts`, `CachePolicies.ts`, `PointSynonyms.ts`, `Users.ts`, `Roles.ts` |
 | `services/` | auth service and data processing above the API layer |
 | `widgets/` | `LoginForm`, `Sidebar` |
 | `components/` | reusable UI components |
 | `pages/` | route screens (see below) |
 | `layouts/` | `MainLayout`, `EmptyLayout` |
-| `interfaces/` | shared types: `Auth`, `Setting`, `DemoGuest`, `CachePolicy`, `PointSynonym`, `Data` |
+| `interfaces/` | shared types: `Auth`, `Setting`, `DemoGuest`, `CachePolicy`, `PointSynonym`, `Data`, `User`, `Role` |
 | `providers/` | `RequireAuth` route guard (login + effective permissions from `/me`; the backend re-checks every permission, the guard only drives UX) |
 | `resources/` | static resources |
 
@@ -56,6 +56,8 @@ Rules:
 | `PointSynonyms` | CRUD for point synonym rules: see [`features/point-synonyms.md`](./features/point-synonyms.md) |
 | `Settings` | settings CRUD |
 | `CachePolicies` | cache policy management: see [`features/caching.md`](./features/caching.md) |
+| `Users` | user accounts and API-key lifecycle (key shown once on create/rotate) |
+| `Roles` | customizable roles: permission checkboxes from the backend catalog |
 
 New admin functionality: types to `interfaces/`, raw calls to `api/`,
 processing to `services/`, screen composition to `pages/` over `widgets/`

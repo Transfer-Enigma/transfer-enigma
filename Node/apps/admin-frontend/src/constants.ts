@@ -24,5 +24,7 @@ export const ROUTES = {
     SYNONYMS: `${import.meta.env.VITE_PUBLIC_URL || ""}/point-synonyms`,
     SETTINGS: `${import.meta.env.VITE_PUBLIC_URL || ""}/settings`,
     CACHE: `${import.meta.env.VITE_PUBLIC_URL || ""}/cache`,
+    USERS: `${import.meta.env.VITE_PUBLIC_URL || ""}/users`,
+    ROLES: `${import.meta.env.VITE_PUBLIC_URL || ""}/roles`,
     MAIN_SITE: import.meta.env.VITE_REACT_ROUTING_MAIN_SITE || "/",
 };

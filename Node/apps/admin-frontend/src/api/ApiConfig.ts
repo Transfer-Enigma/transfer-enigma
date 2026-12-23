@@ -28,4 +28,15 @@ export const API_ENDPOINTS = {
         invalidateById: (id: number) =>
             `/admin/api/cache/policies/${id}/invalidate`,
     },
+    USERS: {
+        ROOT: "/admin/api/users",
+        byId: (id: number) => `/admin/api/users/${id}`,
+        rotateApiKey: (id: number) => `/admin/api/users/${id}/api-key/rotate`,
+        revokeApiKey: (id: number) => `/admin/api/users/${id}/api-key`,
+    },
+    ROLES: {
+        ROOT: "/admin/api/roles",
+        byId: (id: number) => `/admin/api/roles/${id}`,
+        permissions: "/admin/api/roles/permissions",
+    },
 };

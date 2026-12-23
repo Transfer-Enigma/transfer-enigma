@@ -48,6 +48,8 @@ export default function Sidebar() {
                 {hasPermission("data.read") && <NavLink to={ ROUTES.SYNONYMS } className="nav-btn">Синонимы точек</NavLink>}
                 {hasPermission("settings.read") && <NavLink to={ ROUTES.SETTINGS } className="nav-btn">Настройки</NavLink>}
                 {hasPermission("cache.read") && <NavLink to={ ROUTES.CACHE } className="nav-btn">Кэш</NavLink>}
+                {hasPermission("users.read") && <NavLink to={ ROUTES.USERS } className="nav-btn">Пользователи</NavLink>}
+                {hasPermission("roles.read") && <NavLink to={ ROUTES.ROLES } className="nav-btn">Роли</NavLink>}
             </div>
 
             <div>

@@ -10,6 +10,8 @@ import CachePolicies from "@/pages/CachePolicies";
 import EmptyLayout from "@/layouts/EmptyLayout";
 import Login from "@/pages/Login";
 import PointSynonyms from "@/pages/PointSynonyms";
+import Users from "@/pages/Users";
+import Roles from "@/pages/Roles";
 
 
 export const routesConfig = [
@@ -75,6 +77,22 @@ export const routesConfig = [
                 element: (
                     <RequireAuth fallbackURL={ ROUTES.LOGIN } permission="cache.read">
                         <CachePolicies />
+                    </RequireAuth>
+                ),
+            },
+            {
+                path: ROUTES.USERS,
+                element: (
+                    <RequireAuth fallbackURL={ ROUTES.LOGIN } permission="users.read">
+                        <Users />
+                    </RequireAuth>
+                ),
+            },
+            {
+                path: ROUTES.ROLES,
+                element: (
+                    <RequireAuth fallbackURL={ ROUTES.LOGIN } permission="roles.read">
+                        <Roles />
                     </RequireAuth>
                 ),
             },
