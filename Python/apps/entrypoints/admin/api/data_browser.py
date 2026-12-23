@@ -2,8 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends
 
-from data.settings.cached import delete_settings_cache, set_settings_cache
-from entrypoints.admin.api.crud_factory import WriteEvent, register_crud_routes
+from entrypoints.admin.api.crud_factory import register_crud_routes
 from entrypoints.admin.dependencies.auth import request_auth
 from entrypoints.admin.schemas.data_browser import (
     CompanyResponse,
@@ -17,6 +16,7 @@ from entrypoints.admin.schemas.data_browser import (
     ServiceResponse,
     SettingResponse,
 )
+from services.crud.base import WriteEvent
 from services.crud.companies import crud_companies
 from services.crud.containers import crud_containers
 from services.crud.drop_off import crud_drop_off
@@ -26,7 +26,6 @@ from services.crud.route_segments import crud_route_segments
 from services.crud.services import crud_services
 from services.crud.settings import crud_settings
 from shared.database import Database, get_database
-from shared.models.setting import SettingItem
 from shared.orm.setting import SettingModel
 
 router = APIRouter(prefix="/db", tags=["data-browser"])
@@ -35,23 +34,9 @@ router = APIRouter(prefix="/db", tags=["data-browser"])
 async def _sync_settings_cache(
     event: WriteEvent[SettingModel], background_tasks: BackgroundTasks
 ) -> None:
-    if event.action == "delete":
-        assert event.old is not None
-        background_tasks.add_task(delete_settings_cache, event.old.group, event.old.name)
-        return
-    assert event.new is not None
-    setting = SettingItem(
-        group=event.new.group,
-        name=event.new.name,
-        value_type=event.new.value_type,
-        value=event.new.value,
-        locked=event.new.locked,
-    )
-    background_tasks.add_task(set_settings_cache, setting)
-    if event.old is not None and (
-        event.old.group != setting.group or event.old.name != setting.name
-    ):
-        background_tasks.add_task(delete_settings_cache, event.old.group, event.old.name)
+    # The service owns keys/serialization/backend; scheduling stays here so
+    # the write happens after the session commits.
+    background_tasks.add_task(crud_settings.sync_cache, event)
 
 
 # Route segments stats must be registered before the factory's

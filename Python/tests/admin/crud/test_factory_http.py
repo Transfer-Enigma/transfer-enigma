@@ -115,6 +115,7 @@ async def _enabled_settings_registry(sqlite_db: Database, sqlite_session) -> Cac
 async def test_settings_http_round_trip_syncs_cache(sqlite_db: Database, sqlite_session, monkeypatch):
     registry = await _enabled_settings_registry(sqlite_db, sqlite_session)
     monkeypatch.setattr("data.settings.cached.get_cache_registry", lambda: registry)
+    monkeypatch.setattr("services.crud.cached.get_cache_registry", lambda: registry)
 
     app = _make_app(sqlite_db)
     transport = ASGITransport(app=app)

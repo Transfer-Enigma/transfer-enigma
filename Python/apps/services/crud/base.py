@@ -18,6 +18,7 @@ from sqlalchemy.sql.elements import ColumnElement
 
 FilterOperator = Literal["eq", "like", "gte", "lte"]
 FilterValue = str | int | float | bool | enum.Enum
+CrudOperation = Literal["list", "get", "create", "update", "patch", "delete"]
 
 
 @dataclass(frozen=True)
@@ -36,6 +37,15 @@ class FilterDef:
     py_type: type[str] | type[int] | type[float] | type[bool] | type[enum.Enum] = str
     description: str = ""
     converter: Callable[[FilterValue], FilterValue] | None = None
+
+
+@dataclass(frozen=True)
+class WriteEvent[ModelT: Base]:
+    """Column snapshot of a write, handed to ``on_write`` hooks in-session."""
+
+    action: CrudOperation
+    old: ModelT | None
+    new: ModelT | None
 
 
 class CRUDBase[ModelT: Base, CreateT: BaseModel, PatchT: BaseModel]:

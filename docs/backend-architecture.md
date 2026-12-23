@@ -40,7 +40,7 @@ to `entrypoints/admin/api/`.
 | `services/routes/` | route calculation orchestration (`calculate_routes`) |
 | `services/points/` | points gathering, grouping, synonym folding (`fetch.py`, `group.py`, `merge.py`) |
 | `services/point_synonyms/` | synonym rules application (`apply.py`) |
-| `services/crud/` | admin CRUD services: generic `CRUDBase[ModelT, CreateT, PatchT]` + hooks (`base.py`), domain `Crud*Error` exceptions, one module per entity |
+| `services/crud/` | admin CRUD services: generic `CRUDBase[ModelT, CreateT, PatchT]` + hooks (`base.py`), `CachedCRUDBase` (`cached.py`, settings opts in), domain `Crud*Error` exceptions, one module per entity |
 | `services/routes_loading/` | Google Sheets / XLSX import pipeline (see [`features/admin/data-import.md`](./features/admin/data-import.md)) |
 | `services/rates/` | currency rates: CBR first, cache fallback |
 | `services/demo/` | demo profit and currency conversion |

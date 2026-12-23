@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 
 from data.cache.storage import RedisStorage
-from entrypoints.admin.api.crud_factory import WriteEvent, http_error, register_crud_routes
+from entrypoints.admin.api.crud_factory import http_error, register_crud_routes
 from entrypoints.admin.dependencies.auth import request_auth
 from entrypoints.admin.schemas.data_browser import (
     CacheEntriesResponse,
@@ -13,6 +13,7 @@ from entrypoints.admin.schemas.data_browser import (
 )
 from services.cache.backend import cache_prefix, flush_cache
 from services.cache.registry import get_cache_registry
+from services.crud.base import WriteEvent
 from services.crud.cache_policies import crud_cache_policies
 from services.crud.exceptions import CrudNotFoundError
 from shared.database import Database, get_database

@@ -1,15 +1,14 @@
 import logging
 from collections.abc import Awaitable, Callable, Mapping, Set
-from dataclasses import dataclass
 from inspect import Parameter, Signature, signature
 from types import GenericAlias
-from typing import Annotated, Literal, cast
+from typing import Annotated, cast
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 
 from entrypoints.admin.dependencies.auth import request_auth
 from pydantic import BaseModel
-from services.crud.base import CRUDBase, FilterValue
+from services.crud.base import CRUDBase, CrudOperation, FilterValue, WriteEvent
 from services.crud.exceptions import (
     CrudConflictError,
     CrudForbiddenError,
@@ -19,7 +18,6 @@ from services.crud.exceptions import (
 from shared.database import Base, Database, get_database
 from sqlalchemy.ext.asyncio import AsyncSession
 
-CrudOperation = Literal["list", "get", "create", "update", "patch", "delete"]
 ALL_OPERATIONS: frozenset[CrudOperation] = frozenset(
     {"list", "get", "create", "update", "patch", "delete"}
 )
@@ -37,15 +35,6 @@ _ERROR_STATUS: dict[type[Exception], int] = {
     CrudForbiddenError: 403,
     CrudValidationError: 400,
 }
-
-
-@dataclass(frozen=True)
-class WriteEvent[ModelT: Base]:
-    """Column snapshot of a write, handed to ``on_write`` hooks in-session."""
-
-    action: CrudOperation
-    old: ModelT | None
-    new: ModelT | None
 
 
 type WriteHook[ModelT: Base] = Callable[[WriteEvent[ModelT], BackgroundTasks], Awaitable[None]]

@@ -1,21 +1,48 @@
-from services.crud.base import CRUDBase, FilterDef
+from services.crud.base import FilterDef
+from services.crud.cached import CachedCRUDBase
 from services.crud.exceptions import CrudForbiddenError, CrudValidationError
+from shared.models.cache import CacheEntity
 from shared.models.crud.settings import SettingCreate, SettingPatch
-from shared.models.setting import parse_setting_value
+from shared.models.setting import SettingItem, parse_setting_value
 from shared.models.settings import SettingType
 from shared.orm.setting import SettingModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 
-class CRUDSetting(CRUDBase[SettingModel, SettingCreate, SettingPatch]):
+class CRUDSetting(CachedCRUDBase[SettingModel, SettingCreate, SettingPatch]):
     model = SettingModel
     create_schema = SettingCreate
     patch_schema = SettingPatch
     patch_nullable_fields = frozenset({"description", "value"})
+    cache_entity = CacheEntity.SETTINGS
     list_filters = (
         FilterDef("group", (SettingModel.group,), "like", description="Filter by group"),
         FilterDef("q", (SettingModel.name,), "like", description="Search by name"),
     )
+
+    def cache_parts(self, model: SettingModel) -> tuple[str, ...]:
+        # Same keyspace as data.setings.cached readers: settings:{group}:{name}.
+        return (model.group, model.name)
+
+    def _to_cache_dto(self, model: SettingModel) -> SettingItem:
+        # Canonical DTO: the same SettingItem shape the pre-existing
+        # readers/writers in data/setings/cached.py have always used.
+        return SettingItem(
+            group=model.group,
+            name=model.name,
+            value_type=model.value_type,
+            value=model.value,
+            locked=model.locked,
+        )
+
+    async def get(self, session: AsyncSession, id: int) -> SettingModel:  # noqa: A002
+        # The cache key needs group/name, which only the row knows; take the
+        # row from the DB and warm the shared keyspace on a miss.
+        model = await self._load_or_404(session, id)
+        backend = self._backend()
+        if await backend.get(model.group, model.name) is None:
+            await self._set_cached(backend, model)
+        return model
 
     @staticmethod
     def _validate_value(value: str | None, value_type: SettingType | None) -> None:

@@ -80,8 +80,11 @@ caching entirely, disable the base policy.
 - `set_settings_cache(item)`, `delete_settings_cache(group, name)`.
 - Both lifespans (user and admin) call `get_redis_client().init()`,
   `get_cache_registry().load()`, and run the policy refresh loop.
-- Admin settings CRUD uses `BackgroundTasks` to set/delete Redis values
-  after the DB write, so changes are visible immediately.
+- Admin settings CRUD writes through to the cache after commit:
+  `CachedCRUDBase.sync_cache` (in `services/crud/cached.py`, owned by
+  `CRUDSetting`) is scheduled by the CRUD factory's `on_write` hook via
+  `BackgroundTasks`, so changes are visible immediately under the same
+  `settings:{group}:{name}` keys.
 
 ## Rates flow
 

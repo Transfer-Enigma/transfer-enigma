@@ -53,6 +53,13 @@ Three layers, strictly downward imports:
   (`CrudNotFoundError` → 404, `CrudConflictError` → 409,
   `CrudForbiddenError` → 403, `CrudValidationError` → 400) are defined in
   `services/crud/exceptions.py` and mapped by the factory.
+- `services/crud/cached.py`: `CachedCRUDBase` adds DTO write-through on
+  top: `sync_cache(event)` (scheduled by the factory's `on_write` hook
+  after commit) writes the entity's cache DTO through the policy backend
+  (keys/DTO conversion owned by the service; disabled policy = no-op).
+  Only settings opts in for now (`CacheEntity.SETTINGS`, `SettingItem`
+  DTO under key `(group, name)`); other entities stay on plain
+  `CRUDBase`.
 - `services/crud/<entity>.py`: declarative subclass per entity (model,
   DTOs, filters) plus hooks only for entity rules.
 
@@ -83,7 +90,9 @@ In `services/crud/settings.py`:
   omitted, the model's existing `value_type`.
 - Locked settings (`model.locked`): group/name/type changes and deletion
   are 403; only `value` is editable.
-- Writes sync the Redis cache via the factory's `on_write` hook
-  (`_sync_settings_cache` in `api/data_browser.py`, `BackgroundTasks` +
-  `set_settings_cache` / `delete_settings_cache`), including deleting
-  the old key after a group/name rename.
+- Writes sync the Redis cache write-through: the factory's `on_write`
+  hook schedules `CRUDSetting.sync_cache` after commit (`CachedCRUDBase`),
+  which sets the `(group, name)` key (same keyspace as
+  `data/setings/cached.py` readers) and deletes the old key after a
+  group/name rename. `get` by id warms the same key on a miss. All under
+  the existing `settings` cache policy (seeded disabled).
