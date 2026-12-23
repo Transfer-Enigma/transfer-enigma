@@ -159,6 +159,10 @@ A commit made on a red suite is not a working commit (Section 2).
   Termux, where Docker cannot run, use `make -C termux test` instead.
 - Tests are grouped by entrypoint (`admin`, `user`, `auth`, `initializer`)
   and by feature inside each entrypoint.
+- Live tests live in `live-tests/` and run against a started stack; they are
+  separate from `make test` and run in CI on non-draft pull requests only
+  for the stages selected by the `needs:live-tests:*` labels (see
+  [`live-testing.md`](./live-testing.md)).
 - The test database is SQLite in memory (`sqlite+aiosqlite`). Tables are
   created via `Base.metadata.create_all()`, never via Alembic migrations
   (migrations contain MySQL-specific code).
@@ -203,6 +207,10 @@ Module prefixes (canonical list):
 | `Termux:` | the `termux/` port |
 | `Docs:` | documentation only |
 | `CI:` | CI/CD workflow changes |
+| `Live Tests Data:` | `live-tests/data/` only |
+| `Live Tests API:` | `live-tests/api/` only |
+| `Live Tests UI:` | `live-tests/ui/` only |
+| `Live Tests Quality:` | `live-tests/quality/` only |
 
 Rules:
 

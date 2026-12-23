@@ -82,6 +82,10 @@ briefly, no file names, identifiers in single quotes):
 | `Termux:` | the `termux/` port |
 | `Docs:` | documentation only |
 | `CI:` | CI/CD workflow changes |
+| `Live Tests Data:` | `live-tests/data/` only |
+| `Live Tests API:` | `live-tests/api/` only |
+| `Live Tests UI:` | `live-tests/ui/` only |
+| `Live Tests Quality:` | `live-tests/quality/` only |
 
 Backend prefixes denote the owning subsystem, not the file path:
 `Admin Backend:` covers `entrypoints/admin` and services used only by it
@@ -145,6 +149,7 @@ Read the document for your task before starting:
 | Point synonyms (LOAD / SEARCH / SEARCH_MERGE) | [`docs/features/point-synonyms.md`](./docs/features/point-synonyms.md) |
 | Redis caching, cache policies API | [`docs/features/caching.md`](./docs/features/caching.md) |
 | CLI debugging tools | [`docs/features/cli.md`](./docs/features/cli.md) |
+| Live testing (`live-tests/`) | [`docs/development/live-testing.md`](./docs/development/live-testing.md) |
 | Admin CRUD resources | [`docs/features/admin/crud.md`](./docs/features/admin/crud.md) |
 | Google Sheets / XLSX import | [`docs/features/admin/data-import.md`](./docs/features/admin/data-import.md) |
 | Termux port in practice | [`docs/termux/guide.md`](./docs/termux/guide.md) |
@@ -156,6 +161,7 @@ Read the document for your task before starting:
 | Path | Holds |
 |---|---|
 | `Python/` | backend: three FastAPI services under `apps/entrypoints/`, shared kernel `apps/shared/`, business logic `apps/services/`, data sources `apps/data/`, CLI tools, Alembic migrations, tests |
+| `live-tests/` | live tests against a running stack, each stage with its own environment |
 | `Node/apps/user-frontend/` | Vue 3 calculator UI |
 | `Node/apps/admin-frontend/` | React 19 admin dashboard |
 | `Node/apps/old-user-frontend/` | legacy frontend, reference only |
