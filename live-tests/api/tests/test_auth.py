@@ -32,6 +32,9 @@ def test_login_refresh_logout_flow(base_url: str, admin_credentials: tuple[str, 
         me_response = client.get("/api/user/me")
         assert me_response.status_code == 200
         assert me_response.json()["username"] == login
+        assert me_response.json()["role"] == "admin"
+        assert "settings.write" in me_response.json()["permissions"]
+        assert "users.write" in me_response.json()["permissions"]
 
         refresh_response = client.post("/api/user/token/refresh")
         assert refresh_response.status_code == 200
