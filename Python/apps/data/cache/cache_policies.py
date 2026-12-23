@@ -43,6 +43,7 @@ _DEFAULT_CACHE_POLICIES: list[tuple[str | None, CacheEntity, bool, int, str]] = 
     # Single-source entities.
     (None, CacheEntity.RATES, True, 3600, "Currency rates from the CBR API"),
     (None, CacheEntity.SETTINGS, False, 3600, "Application settings"),
+    (None, CacheEntity.CRUD, False, 3600, "Admin CRUD responses"),
     # Multi-source entities: FESCO (external) + internal (database).
     ("fesco", CacheEntity.CONTAINERS_TODAY, True, 86400, "FESCO containers for today"),
     ("fesco", CacheEntity.CONTAINERS, True, 86400, "FESCO containers"),

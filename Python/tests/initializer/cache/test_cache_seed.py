@@ -20,12 +20,13 @@ async def test_ensure_cache_policies_creates_missing(sqlite_db, sqlite_session):
         await ensure_cache_policies()
 
     models = await _policies(sqlite_session)
-    # 22 policies: rates, settings + 10 multi-source × 2 sources
-    assert len(models) == 22
+    # 23 policies: rates, settings, crud + 10 multi-source × 2 sources
+    assert len(models) == 23
     by_entity = {(m.source, m.entity): m for m in models}
     expected_ttl = {
         (None, CacheEntity.RATES): 3600,
         (None, CacheEntity.SETTINGS): 3600,
+        (None, CacheEntity.CRUD): 3600,
         ("fesco", CacheEntity.DEPARTURES): 43200,
         ("internal", CacheEntity.DEPARTURES): 86400,
         ("fesco", CacheEntity.DESTINATIONS): 43200,
@@ -78,4 +79,4 @@ async def test_ensure_cache_policies_is_idempotent(sqlite_db, sqlite_session):
         await ensure_cache_policies()
 
     result = await sqlite_session.execute(select(func.count(CachePolicyModel.id)))
-    assert result.scalar_one() == 22
+    assert result.scalar_one() == 23

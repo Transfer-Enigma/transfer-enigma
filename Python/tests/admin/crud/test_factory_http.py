@@ -23,6 +23,7 @@ from shared.models.crud.containers import ContainerCreate
 from shared.models.crud.points import PointCreate
 from shared.models.crud.services import ServiceCreate
 from shared.orm.cache_policy import CachePolicyModel
+from shared.orm.company import CompanyModel
 
 
 def _make_app(sqlite_db: Database) -> FastAPI:
@@ -283,3 +284,77 @@ async def test_on_write_hook_failure_does_not_break_committed_response(sqlite_db
         fetched = await client.get(f"/hookfail-companies/{created.json()['id']}")
         assert fetched.status_code == 200
         assert fetched.json()["name"] == "Committed"
+
+
+async def _crud_registry(sqlite_db: Database, sqlite_session, *, enabled: bool = True):
+    sqlite_session.add(
+        CachePolicyModel(source=None, entity=CacheEntity.CRUD.value, enabled=enabled, ttl=60)
+    )
+    await sqlite_session.commit()
+    registry = CacheRegistry(storage=LocalStorage())
+    with patch("services.cache.registry.get_database", return_value=sqlite_db):
+        await registry.load()
+    return registry
+
+
+@pytest.mark.asyncio
+async def test_response_cache_until_write(sqlite_db: Database, sqlite_session, monkeypatch):
+    registry = await _crud_registry(sqlite_db, sqlite_session)
+    monkeypatch.setattr(
+        "entrypoints.admin.api.crud_factory.get_cache_registry", lambda: registry
+    )
+    backend = registry.backend(CacheEntity.CRUD)
+
+    app = _make_app(sqlite_db)
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        created = await client.post("/db/companies", json={"name": "Acme"})
+        assert created.status_code == 201, created.text
+        company_id = created.json()["id"]
+        # Create primes the get key.
+        assert await backend.get("companies", str(company_id)) is not None
+        listed = await client.get("/db/companies")
+        assert [item["name"] for item in listed.json()] == ["Acme"]
+
+        # Direct DB changes are invisible while cached.
+        async with sqlite_db.session_context() as session:
+            row = await session.get(CompanyModel, company_id)
+            row.name = "Direct"
+        fetched = await client.get(f"/db/companies/{company_id}")
+        assert fetched.json()["name"] == "Acme"
+        listed = await client.get("/db/companies")
+        assert [item["name"] for item in listed.json()] == ["Acme"]
+
+        async with sqlite_db.session_context() as session:
+            session.add(CompanyModel(name="Direct2"))
+        listed = await client.get("/db/companies")
+        assert [item["name"] for item in listed.json()] == ["Acme"]
+
+        # A write through the API flushes and primes fresh values.
+        patched = await client.patch(f"/db/companies/{company_id}", json={"name": "Beta"})
+        assert patched.status_code == 200, patched.text
+        fetched = await client.get(f"/db/companies/{company_id}")
+        assert fetched.json()["name"] == "Beta"
+        listed = await client.get("/db/companies")
+        assert [item["name"] for item in listed.json()] == ["Beta", "Direct2"]
+
+
+@pytest.mark.asyncio
+async def test_response_cache_disabled_policy_passes_through(
+    sqlite_db: Database, sqlite_session, monkeypatch
+):
+    registry = await _crud_registry(sqlite_db, sqlite_session, enabled=False)
+    monkeypatch.setattr(
+        "entrypoints.admin.api.crud_factory.get_cache_registry", lambda: registry
+    )
+
+    app = _make_app(sqlite_db)
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        created = await client.post("/db/companies", json={"name": "Acme"})
+        company_id = created.json()["id"]
+        async with sqlite_db.session_context() as session:
+            row = await session.get(CompanyModel, company_id)
+            row.name = "Direct"
+        fetched = await client.get(f"/db/companies/{company_id}")
+        assert fetched.json()["name"] == "Direct"

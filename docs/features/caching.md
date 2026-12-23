@@ -25,12 +25,13 @@ Redis-backed caching for rates, settings, and FESCO responses. Code:
 
 - `shared/models/cache.py`: `CacheEntity` StrEnum (`departures`,
   `destinations`, `containers`, `routes`, `points`, `rates`, `settings`,
-  plus `*_TODAY` variants) and `CachePolicy` (`source`, `entity`,
+  `crud`, plus `*_TODAY` variants) and `CachePolicy` (`source`, `entity`,
   `enabled`, `ttl`).
 - `data/cache/cache_policies.py`: default policy rows, `ensure_cache_policies()`
   (creates missing rows only), `MULTI_SOURCE_ENTITIES`, `is_multi_source()`.
   Defaults: all FESCO entities enabled (TTL 600s to 86400s by entity), all
-  `internal` entities disabled, `rates` enabled, `settings` disabled.
+  `internal` entities disabled, `rates` enabled, `settings` and `crud`
+  disabled.
 
 ## Registry and refresh
 
@@ -65,6 +66,7 @@ Storage key is `[source:]entity:parts`; TTL always comes from the policy.
 | FESCO routes (today) | fesco | routes_today | `fesco:routes_today:{date}:{dep}:{dest}:{wte_ids}` |
 | FESCO containers (today) | fesco | containers_today | `fesco:containers_today:{date}:{dep_id}:{dest_id}` |
 | Settings | (none) | settings | `settings:{group}:{name}` |
+| Admin CRUD responses | (none) | crud | `crud:{resource}:{id}` / `crud:{resource}:__list__:{filter_hash}` |
 
 **Today-policy fallback** (`data/fesco/cache.py`, `get_*_backend(date)`):
 when `date` is today but the `*_today` policy is missing or disabled, the

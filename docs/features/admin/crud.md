@@ -31,7 +31,9 @@ Three layers, strictly downward imports:
 - `entrypoints/admin/api/crud_factory.py`: `register_crud_routes()` — one
   generic factory registering list/get/create/update/patch/delete per
   resource (auth/session dependencies, payload → DTO, ORM → Response,
-  domain-error mapping, optional `on_write` hook). It validates the
+  domain-error mapping, optional `on_write` hook, and response-DTO
+  caching under the `crud` cache policy: get/list read-through, writes
+  flush the resource prefix and prime the get key after commit). It validates the
   resource configuration at import time (schema fields vs. model columns,
   filter columns, unique fields). `api/data_browser.py` is only the
   registration calls plus the explicit route-segments `stats` handler

@@ -17,6 +17,7 @@ class CacheEntity(StrEnum):
     POINTS = "points"
     RATES = "rates"
     SETTINGS = "settings"
+    CRUD = "crud"
     ROUTES_TODAY = "routes_today"
     CONTAINERS_TODAY = "containers_today"
     DEPARTURES_TODAY = "departures_today"

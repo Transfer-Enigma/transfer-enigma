@@ -1,3 +1,6 @@
+import enum
+import hashlib
+import json
 import logging
 from collections.abc import Awaitable, Callable, Mapping, Set
 from inspect import Parameter, Signature, signature
@@ -8,6 +11,8 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 
 from entrypoints.admin.dependencies.auth import request_auth
 from pydantic import BaseModel
+from services.cache.backend import CacheBackend
+from services.cache.registry import get_cache_registry
 from services.crud.base import CRUDBase, CrudOperation, FilterValue, WriteEvent
 from services.crud.exceptions import (
     CrudConflictError,
@@ -16,6 +21,7 @@ from services.crud.exceptions import (
     CrudValidationError,
 )
 from shared.database import Base, Database, get_database
+from shared.models.cache import CacheEntity
 from sqlalchemy.ext.asyncio import AsyncSession
 
 ALL_OPERATIONS: frozenset[CrudOperation] = frozenset(
@@ -66,13 +72,16 @@ def register_crud_routes[  # noqa: C901
     list_response_schema: type[BaseModel] | None = None,
     operations: Set[CrudOperation] = ALL_OPERATIONS,
     on_write: WriteHook[ModelT] | None = None,
+    cache_responses: bool = True,
 ) -> None:
     """Register the standard CRUD routes for one resource on ``router``.
 
     The service layer works with ORM instances and DTOs; this factory owns
     the HTTP shell: auth/session dependencies, payload/response conversion,
     domain-error mapping and the optional ``on_write`` hook. Item routes use
-    a generic ``{entity_id}`` path parameter.
+    a generic ``{entity_id}`` path parameter. With ``cache_responses`` the
+    factory caches response DTOs under the ``crud`` cache policy and
+    invalidates the resource prefix after every committed write.
     """
     unknown_operations = set(operations) - ALL_OPERATIONS
     if unknown_operations:
@@ -81,6 +90,20 @@ def register_crud_routes[  # noqa: C901
     list_schema = list_response_schema or response_schema
     list_response_model = cast(type[list[BaseModel]], GenericAlias(list, list_schema))
     item_path = f"{path}/{{entity_id}}" if path else "/{entity_id}"
+
+    def _response_backend() -> CacheBackend:
+        return get_cache_registry().backend(CacheEntity.CRUD)
+
+    def _list_cache_parts(filters: Mapping[str, FilterValue]) -> tuple[str, str, str]:
+        canonical = {
+            key: (value.value if isinstance(value, enum.Enum) else value)
+            for key, value in sorted(filters.items())
+            if value is not None and value != ""
+        }
+        digest = hashlib.sha256(
+            json.dumps(canonical, sort_keys=True, default=str).encode()
+        ).hexdigest()
+        return (name, "__list__", digest)
 
     def _snapshot(instance: ModelT | None) -> ModelT | None:
         if instance is None:
@@ -133,6 +156,12 @@ def register_crud_routes[  # noqa: C901
         *,
         entity_id: int | None = None,
     ) -> ResponseT | None:
+        if cache_responses and operation == "get":
+            cached = await _response_backend().get(
+                name, str(entity_id), model=response_schema, many=False
+            )
+            if cached is not None:
+                return cast(ResponseT, cached)
         try:
             async with db.session_context() as session:
                 old_snapshot: ModelT | None = None
@@ -159,6 +188,16 @@ def register_crud_routes[  # noqa: C901
                     logger.exception(
                         "on_write hook failed after commit for %s %s", operation, name
                     )
+            if cache_responses and operation in {"create", "update", "patch", "delete"}:
+                backend = _response_backend()
+                await backend.delete_prefix(name)
+                if operation != "delete" and converted is not None:
+                    await backend.set(
+                        name,
+                        str(cast(int, converted.id)),  # type: ignore[attr-defined]
+                        data=converted,
+                        dump=True,
+                    )
             return converted
         except (CrudNotFoundError, CrudConflictError, CrudForbiddenError, CrudValidationError) as exc:
             raise http_error(exc) from exc
@@ -170,10 +209,20 @@ def register_crud_routes[  # noqa: C901
             kwargs.pop("background_tasks")
             kwargs.pop("_")
             filters = cast(dict[str, FilterValue], kwargs)
+            parts = _list_cache_parts(filters) if cache_responses else None
             try:
+                if parts is not None:
+                    cached = await _response_backend().get(
+                        *parts, model=list_schema, many=True
+                    )
+                    if cached is not None:
+                        return cached
                 async with db.session_context() as session:
                     items = await service.list(session, filters)
-                    return [list_schema.model_validate(item) for item in items]
+                    result = [list_schema.model_validate(item) for item in items]
+                if parts is not None:
+                    await _response_backend().set(*parts, data=result, dump=True)
+                return result
             except (CrudNotFoundError, CrudConflictError, CrudForbiddenError, CrudValidationError) as exc:
                 raise http_error(exc) from exc
 
@@ -210,6 +259,7 @@ def register_crud_routes[  # noqa: C901
                 db,
                 background_tasks,
                 lambda session: service.get(session, entity_id),
+                entity_id=entity_id,
             )
             return cast(ResponseT, result)
 
