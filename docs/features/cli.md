@@ -12,6 +12,10 @@ Entry point: `cd Python && uv run python -m cli <command>`. Built on
   `ADMIN_PASSWORD`) or `--username`/`--password` (higher priority); no
   interactive prompt. The token is stored in `~/.opencode-token` and sent
   as `Cookie: access_token_cookie=<token>`.
+- Alternatively `cli login --api-key <key>` (or `API_KEY` in `.env.cli`)
+  validates the key against `GET /me` and stores it in the same token file;
+  requests then send `X-API-Key` instead of the cookie. The two options
+  cannot be combined.
 - Settings (`cli/config.py`, `CLISettings`): `API_BASE_URL`,
   `ADMIN_API_BASE_URL`, auth URL. Sheets commands also need `GSHEETS_URL`
   and `GOOGLE_SERVICE_ACCOUNT_JSON` (single-line service account JSON in env
@@ -21,7 +25,8 @@ Entry point: `cd Python && uv run python -m cli <command>`. Built on
 
 ```
 python -m cli login                         # Authenticate from .env.cli or --args
-python -m cli logout                        # Clear saved JWT
+python -m cli login --api-key <key>         # Authenticate with an API key
+python -m cli logout                        # Clear saved credentials
 python -m cli route-query                   # Query route calculator API
 python -m cli db list <resource>            # List resources via Admin API
 python -m cli db get <resource>/<id>        # Get single resource

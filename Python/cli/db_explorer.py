@@ -4,7 +4,7 @@ import json
 import aiohttp
 import click
 
-from .auth import ensure_token, make_cookie_header
+from .auth import make_auth_header
 from .config import get_cli_settings
 
 VALID_RESOURCES = [
@@ -23,40 +23,35 @@ def _make_url(path: str) -> str:
 
 
 async def _api_get(path: str) -> tuple[int, dict | list]:
-    token = ensure_token()
-    async with aiohttp.ClientSession(headers=make_cookie_header(token)) as session:
+    async with aiohttp.ClientSession(headers=make_auth_header()) as session:
         async with session.get(_make_url(path)) as resp:
             body = await resp.json()
             return resp.status, body
 
 
 async def _api_post(path: str, data: dict) -> tuple[int, dict | list]:
-    token = ensure_token()
-    async with aiohttp.ClientSession(headers=make_cookie_header(token)) as session:
+    async with aiohttp.ClientSession(headers=make_auth_header()) as session:
         async with session.post(_make_url(path), json=data) as resp:
             body = await resp.json() if resp.content_length != 0 else {}
             return resp.status, body
 
 
 async def _api_put(path: str, data: dict) -> tuple[int, dict | list]:
-    token = ensure_token()
-    async with aiohttp.ClientSession(headers=make_cookie_header(token)) as session:
+    async with aiohttp.ClientSession(headers=make_auth_header()) as session:
         async with session.put(_make_url(path), json=data) as resp:
             body = await resp.json() if resp.content_length != 0 else {}
             return resp.status, body
 
 
 async def _api_patch(path: str, data: dict) -> tuple[int, dict | list]:
-    token = ensure_token()
-    async with aiohttp.ClientSession(headers=make_cookie_header(token)) as session:
+    async with aiohttp.ClientSession(headers=make_auth_header()) as session:
         async with session.patch(_make_url(path), json=data) as resp:
             body = await resp.json() if resp.content_length != 0 else {}
             return resp.status, body
 
 
 async def _api_delete(path: str) -> int:
-    token = ensure_token()
-    async with aiohttp.ClientSession(headers=make_cookie_header(token)) as session:
+    async with aiohttp.ClientSession(headers=make_auth_header()) as session:
         async with session.delete(_make_url(path)) as resp:
             return resp.status
 

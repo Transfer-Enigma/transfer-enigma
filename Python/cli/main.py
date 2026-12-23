@@ -3,7 +3,7 @@ import logging
 
 import click
 
-from .auth import clear_token, login, store_token
+from .auth import clear_token, login, store_api_key, store_token, validate_api_key
 from .config import get_cli_settings
 from .db_explorer import db
 from .route_query import route_query
@@ -30,10 +30,30 @@ def cli():
     help="Admin password (defaults to ADMIN_PASSWORD from .env.cli)",
 )
 @click.option("--api-url", default=None, help="Auth API URL")
-def login_command(username: str | None, password: str | None, api_url: str | None):
-    """Authenticate and store JWT token."""
+@click.option(
+    "--api-key",
+    default=None,
+    hide_input=True,
+    help="API key (defaults to API_KEY from .env.cli); cannot be combined with --username/--password",
+)
+def login_command(username: str | None, password: str | None, api_url: str | None, api_key: str | None):
+    """Authenticate and store JWT token or API key."""
     settings = get_cli_settings()
     url = api_url or settings.AUTH_API_URL
+
+    api_key_value = api_key or settings.API_KEY
+    if api_key_value:
+        if username or password:
+            click.echo("Error: pass either an API key or --username/--password, not both.", err=True)
+            raise click.Abort
+        try:
+            asyncio.run(validate_api_key(url, api_key_value))
+            store_api_key(api_key_value)
+            click.echo("API key stored")
+        except RuntimeError as e:
+            click.echo(f"Error: {e}", err=True)
+            raise click.Abort from e
+        return
 
     username = username or settings.ADMIN_USER
     password = password or settings.ADMIN_PASSWORD
@@ -58,7 +78,7 @@ def login_command(username: str | None, password: str | None, api_url: str | Non
 
 @cli.command("logout")
 def logout_command():
-    """Clear stored JWT token."""
+    """Clear stored credentials."""
     clear_token()
     click.echo("Logged out")
 

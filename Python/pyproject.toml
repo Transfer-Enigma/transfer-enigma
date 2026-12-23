@@ -47,7 +47,7 @@ package = false
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
-pythonpath = ["apps"]
+pythonpath = ["apps", "."]
 
 [tool.isort]
 profile = "black"

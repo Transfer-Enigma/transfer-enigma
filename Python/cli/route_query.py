@@ -5,7 +5,7 @@ import re
 import aiohttp
 import click
 
-from .auth import ensure_token, make_cookie_header
+from .auth import make_auth_header
 from .config import get_cli_settings
 
 
@@ -81,8 +81,7 @@ def route_query(
     if demo_uid:
         headers["X-Demo-User-UID"] = demo_uid
     else:
-        token = ensure_token()
-        headers.update(make_cookie_header(token))
+        headers.update(make_auth_header())
 
     async def _request():
         async with aiohttp.ClientSession(headers=headers) as session:

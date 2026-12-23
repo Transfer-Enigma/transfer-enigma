@@ -21,8 +21,9 @@ def get_cli_settings():
 
 
 class CLISettings(BaseSettings):
-    ADMIN_USER: str
-    ADMIN_PASSWORD: str
+    ADMIN_USER: str | None = None
+    ADMIN_PASSWORD: str | None = None
+    API_KEY: str | None = None
 
     API_BASE_URL: str = "http://localhost/api"
     ADMIN_API_BASE_URL: str = "http://localhost/admin/api"
