@@ -99,6 +99,13 @@ TypeScript + Bootstrap 5.
 - `fetchAsJSON()` reads the demo-auth store synchronously before `await`;
   it works from setup, lifecycle hooks, and event handlers.
 
+### Auth flow (frontend)
+
+- `providers/auth.ts` sends a logged-in user without the
+  `calculator.access` permission back to the login form (and logs them out);
+  older `/me` responses without a permissions list are treated as allowed.
+  The demo route bypasses this entirely, as before.
+
 ### Demo flow (frontend)
 
 - `helpers/requests.ts`: `demoHeaders()` reads `useDemoAuth()` and injects
