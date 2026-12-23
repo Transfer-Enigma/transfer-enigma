@@ -11,10 +11,24 @@ from data.fesco.cache import (
     get_destinations_backend,
     get_routes_backend,
 )
+from services.cache.backend import CacheBackend
 from services.cache.refresh import policy_refresh, refresh_policies, start_policy_refresh
 from services.cache.registry import CacheRegistry
-from shared.models.cache import CacheEntity
+from shared.models.cache import CacheEntity, CachePolicy
 from shared.orm.cache_policy import CachePolicyModel
+
+
+async def test_backend_delete_prefix_removes_only_matching_keys():
+    policy = CachePolicy(source=None, entity=CacheEntity.RATES, enabled=True, ttl=60)
+    backend = CacheBackend(LocalStorage(), CacheEntity.RATES, {CacheEntity.RATES: policy})
+    await backend.set("a", data={"v": 1})
+    await backend.set("a", "1", data={"v": 2})
+    await backend.set("b", data={"v": 3})
+
+    assert await backend.delete_prefix("a") == 2
+    assert await backend.get("a") is None
+    assert await backend.get("a", "1") is None
+    assert await backend.get("b") == {"v": 3}
 
 
 async def test_load_keeps_backends_when_policies_do_not_change(sqlite_db, sqlite_session):

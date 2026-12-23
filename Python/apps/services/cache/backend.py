@@ -156,6 +156,19 @@ class CacheBackend:
         """Remove a single cached value."""
         await self._storage.delete(self.key(*parts))
 
+    async def delete_prefix(self, *parts: str) -> int:
+        """Remove the cached value at the given parts and everything below it."""
+        key = self.key(*parts)
+        try:
+            removed = await self._storage.delete_prefix(key + ":")
+            if await self._storage.get(key) is not None:
+                await self._storage.delete(key)
+                removed += 1
+            return removed
+        except Exception:
+            logger.exception("Failed to delete cache prefix for %s", key)
+        return 0
+
     async def entries(self, limit: int = 50) -> list[tuple[str, str]]:
         """The stored keys and values of this backend's policy, up to ``limit``.
 
