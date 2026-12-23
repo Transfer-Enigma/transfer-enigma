@@ -17,7 +17,7 @@ Docker network (see the infrastructure doc for exposure).
 | auth | `entrypoints.auth.main:app` | 8081 | login, token refresh, logout, current user |
 | user | `entrypoints.user.main:app` | 8080 | route calculator API (routes, points, rates, demo) |
 | admin | `entrypoints.admin.main:app` | 8082 | data management: imports, CRUD, demo guests, cache policies |
-| initializer | `entrypoints.initializer.main` | one-shot | seeds settings and cache policies, then exits |
+| initializer | `entrypoints.initializer.main` | one-shot | seeds settings, cache policies, system roles, and the optional bootstrap admin, then exits |
 
 Router auto-discovery: any module under an entrypoint's `api/` exposing
 `router = APIRouter(...)` is picked up automatically. New user-facing
@@ -108,8 +108,23 @@ Current exceptions (verified in code; do not add new ones):
 
 ## Auth and demo guests (backend)
 
+- Accounts live in the `users` table and reference a customizable `roles`
+  row (`shared/security.py` holds the permission catalog). Each user has
+  exactly one auth method: `password` (JWT) or `api_key` (single key,
+  presented in the `X-API-Key` header; only its HMAC-SHA256 hash is stored).
 - Login sets httpOnly JWT access and refresh cookies; the frontend refreshes
-  via `POST /token/refresh`.
+  via `POST /token/refresh`. Tokens carry `uid`, `role_id`, `role_slug`, and
+  `token_version` claims; credential or method changes bump `token_version`
+  and invalidate outstanding tokens. The env pair `admin_login`/
+  `admin_password` is optional: only when both are set does the initializer
+  (not the auth service) seed the system roles and create that account as
+  `admin`, and only if no such user exists yet — login never falls back to
+  the env pair. `GET /me`
+  resolves either an API key or a JWT and returns the effective permissions.
+- The permission catalog in `shared/security.py` is the set of codes endpoint
+  checks can use; the system `admin` role holds `*` (all current and future
+  codes). Custom roles grant a subset. Role membership is assignable per
+  user, so new roles need no code change.
 - Demo users authenticate with the `X-Demo-User-UID` header only: the auth
   service is not involved. `get_auth_context` (in `entrypoints/user`) checks
   the header first, falls through to JWT via `request_auth` when the header
