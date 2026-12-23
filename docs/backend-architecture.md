@@ -125,6 +125,13 @@ Current exceptions (verified in code; do not add new ones):
   checks can use; the system `admin` role holds `*` (all current and future
   codes). Custom roles grant a subset. Role membership is assignable per
   user, so new roles need no code change.
+- The admin service resolves a principal per request (`X-API-Key` first,
+  then JWT, both re-checked against the DB for account state, method, and
+  `token_version`; an invalid API key never falls back to the JWT) and
+  gates every endpoint with `require_permission(...)`: справочники
+  `data.read/write` (the `/db/settings` block is `settings.read/write`),
+  `data.import`, `db.dump/load/erase`, cache `read/invalidate/write`,
+  and demo guests `demo.read/write`.
 - Demo users authenticate with the `X-Demo-User-UID` header only: the auth
   service is not involved. `get_auth_context` (in `entrypoints/user`) checks
   the header first, falls through to JWT via `request_auth` when the header

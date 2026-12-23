@@ -4,7 +4,7 @@ from fastapi import APIRouter, BackgroundTasks, Query
 from fastapi.params import Depends
 
 from data.settings.cached import delete_settings_cache, set_settings_cache
-from entrypoints.admin.dependencies.auth import request_auth
+from entrypoints.admin.dependencies.auth import require_permission
 from entrypoints.admin.schemas.data_browser import (
     CompanyCreate,
     CompanyPatch,
@@ -44,6 +44,7 @@ from services.crud.services import crud_services
 from services.crud.settings import crud_settings
 from shared.database import Database, get_database
 from shared.models.setting import SettingItem
+from shared.security import AuthenticatedPrincipal
 
 router = APIRouter(prefix="/db", tags=["data-browser"])
 
@@ -53,7 +54,7 @@ router = APIRouter(prefix="/db", tags=["data-browser"])
 
 @router.get("/companies", response_model=list[CompanyResponse])
 async def list_companies(
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.read"))],
     db: Annotated[Database, Depends(get_database)],
     q: str = Query("", description="Search by name"),
 ):
@@ -64,7 +65,7 @@ async def list_companies(
 @router.get("/companies/{company_id}", response_model=CompanyResponse)
 async def get_company(
     company_id: int,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.read"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -74,7 +75,7 @@ async def get_company(
 @router.post("/companies", response_model=CompanyResponse, status_code=201)
 async def create_company(
     payload: CompanyCreate,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.write"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -85,7 +86,7 @@ async def create_company(
 async def update_company(
     company_id: int,
     payload: CompanyCreate,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.write"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -96,7 +97,7 @@ async def update_company(
 async def patch_company(
     company_id: int,
     payload: CompanyPatch,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.write"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -106,7 +107,7 @@ async def patch_company(
 @router.delete("/companies/{company_id}", status_code=204)
 async def delete_company(
     company_id: int,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.write"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -118,7 +119,7 @@ async def delete_company(
 
 @router.get("/points", response_model=list[PointResponse])
 async def list_points(
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.read"))],
     db: Annotated[Database, Depends(get_database)],
     city: str = Query("", description="Filter by city"),
     country: str = Query("", description="Filter by country"),
@@ -130,7 +131,7 @@ async def list_points(
 @router.get("/points/{point_id}", response_model=PointResponse)
 async def get_point(
     point_id: int,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.read"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -140,7 +141,7 @@ async def get_point(
 @router.post("/points", response_model=PointResponse, status_code=201)
 async def create_point(
     payload: PointCreate,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.write"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -151,7 +152,7 @@ async def create_point(
 async def update_point(
     point_id: int,
     payload: PointCreate,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.write"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -162,7 +163,7 @@ async def update_point(
 async def patch_point(
     point_id: int,
     payload: PointPatch,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.write"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -172,7 +173,7 @@ async def patch_point(
 @router.delete("/points/{point_id}", status_code=204)
 async def delete_point(
     point_id: int,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.write"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -181,7 +182,7 @@ async def delete_point(
 
 @router.get("/point-synonyms", response_model=list[PointSynonymResponse])
 async def list_point_synonyms(
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.read"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -191,7 +192,7 @@ async def list_point_synonyms(
 @router.get("/point-synonyms/{synonym_id}", response_model=PointSynonymResponse)
 async def get_point_synonym(
     synonym_id: int,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.read"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -201,7 +202,7 @@ async def get_point_synonym(
 @router.post("/point-synonyms", response_model=PointSynonymResponse, status_code=201)
 async def create_point_synonym(
     payload: PointSynonymCreate,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.write"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -213,7 +214,7 @@ async def create_point_synonym(
 async def update_point_synonym(
     synonym_id: int,
     payload: PointSynonymUpdate,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.write"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -227,7 +228,7 @@ async def update_point_synonym(
 async def patch_point_synonym(
     synonym_id: int,
     payload: PointSynonymPatch,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.write"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -238,7 +239,7 @@ async def patch_point_synonym(
 @router.delete("/point-synonyms/{synonym_id}", status_code=204)
 async def delete_point_synonym(
     synonym_id: int,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.write"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -250,7 +251,7 @@ async def delete_point_synonym(
 
 @router.get("/containers", response_model=list[ContainerResponse])
 async def list_containers(
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.read"))],
     db: Annotated[Database, Depends(get_database)],
     size: int | None = Query(None, description="Filter by size"),
     type: str | None = Query(None, description="Filter by type (DC/HC)"),  # noqa: A002
@@ -264,7 +265,7 @@ async def list_containers(
 @router.get("/containers/{container_id}", response_model=ContainerResponse)
 async def get_container(
     container_id: int,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.read"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -274,7 +275,7 @@ async def get_container(
 @router.post("/containers", response_model=ContainerResponse, status_code=201)
 async def create_container(
     payload: ContainerCreate,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.write"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -285,7 +286,7 @@ async def create_container(
 async def update_container(
     container_id: int,
     payload: ContainerCreate,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.write"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -296,7 +297,7 @@ async def update_container(
 async def patch_container(
     container_id: int,
     payload: ContainerPatch,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.write"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -306,7 +307,7 @@ async def patch_container(
 @router.delete("/containers/{container_id}", status_code=204)
 async def delete_container(
     container_id: int,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.write"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -318,7 +319,7 @@ async def delete_container(
 
 @router.get("/route-segments", response_model=list[RouteSegmentListResponse])
 async def list_route_segments(
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.read"))],
     db: Annotated[Database, Depends(get_database)],
     company_id: int | None = Query(None),
     start_point_id: int | None = Query(None),
@@ -333,7 +334,7 @@ async def list_route_segments(
 
 @router.get("/route-segments/stats", response_model=RouteSegmentStatsResponse)
 async def route_segments_stats(
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.read"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -343,7 +344,7 @@ async def route_segments_stats(
 @router.get("/route-segments/{segment_id}", response_model=RouteSegmentResponse)
 async def get_route_segment(
     segment_id: int,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.read"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -353,7 +354,7 @@ async def get_route_segment(
 @router.post("/route-segments", response_model=RouteSegmentResponse, status_code=201)
 async def create_route_segment(
     payload: RouteSegmentCreate,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.write"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -364,7 +365,7 @@ async def create_route_segment(
 async def update_route_segment(
     segment_id: int,
     payload: RouteSegmentCreate,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.write"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -375,7 +376,7 @@ async def update_route_segment(
 async def patch_route_segment(
     segment_id: int,
     payload: RouteSegmentPatch,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.write"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -385,7 +386,7 @@ async def patch_route_segment(
 @router.delete("/route-segments/{segment_id}", status_code=204)
 async def delete_route_segment(
     segment_id: int,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.write"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -397,7 +398,7 @@ async def delete_route_segment(
 
 @router.get("/services", response_model=list[ServiceResponse])
 async def list_services(
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.read"))],
     db: Annotated[Database, Depends(get_database)],
     q: str = Query("", description="Search by name or internal_name"),
 ):
@@ -408,7 +409,7 @@ async def list_services(
 @router.get("/services/{service_id}", response_model=ServiceResponse)
 async def get_service(
     service_id: int,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.read"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -418,7 +419,7 @@ async def get_service(
 @router.post("/services", response_model=ServiceResponse, status_code=201)
 async def create_service(
     payload: ServiceCreate,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.write"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -429,7 +430,7 @@ async def create_service(
 async def update_service(
     service_id: int,
     payload: ServiceCreate,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.write"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -440,7 +441,7 @@ async def update_service(
 async def patch_service(
     service_id: int,
     payload: ServicePatch,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.write"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -450,7 +451,7 @@ async def patch_service(
 @router.delete("/services/{service_id}", status_code=204)
 async def delete_service(
     service_id: int,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.write"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -462,7 +463,7 @@ async def delete_service(
 
 @router.get("/drop-off", response_model=list[DropOffResponse])
 async def list_drop_off(
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.read"))],
     db: Annotated[Database, Depends(get_database)],
     company_id: int | None = Query(None),
     container_id: int | None = Query(None),
@@ -474,7 +475,7 @@ async def list_drop_off(
 @router.get("/drop-off/{drop_id}", response_model=DropOffResponse)
 async def get_drop_off(
     drop_id: int,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.read"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -484,7 +485,7 @@ async def get_drop_off(
 @router.post("/drop-off", response_model=DropOffResponse, status_code=201)
 async def create_drop_off(
     payload: DropOffCreate,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.write"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -495,7 +496,7 @@ async def create_drop_off(
 async def update_drop_off(
     drop_id: int,
     payload: DropOffCreate,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.write"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -506,7 +507,7 @@ async def update_drop_off(
 async def patch_drop_off(
     drop_id: int,
     payload: DropOffPatch,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.write"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -516,7 +517,7 @@ async def patch_drop_off(
 @router.delete("/drop-off/{drop_id}", status_code=204)
 async def delete_drop_off(
     drop_id: int,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("data.write"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -528,7 +529,7 @@ async def delete_drop_off(
 
 @router.get("/settings", response_model=list[SettingResponse])
 async def list_settings(
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("settings.read"))],
     db: Annotated[Database, Depends(get_database)],
     group: str = Query("", description="Filter by group"),
     q: str = Query("", description="Search by name"),
@@ -540,7 +541,7 @@ async def list_settings(
 @router.get("/settings/{setting_id}", response_model=SettingResponse)
 async def get_setting(
     setting_id: int,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("settings.read"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -550,7 +551,7 @@ async def get_setting(
 @router.post("/settings", response_model=SettingResponse, status_code=201)
 async def create_setting(
     payload: SettingCreate,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("settings.write"))],
     db: Annotated[Database, Depends(get_database)],
     background_tasks: BackgroundTasks,
 ):
@@ -564,7 +565,7 @@ async def create_setting(
 async def update_setting(
     setting_id: int,
     payload: SettingCreate,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("settings.write"))],
     db: Annotated[Database, Depends(get_database)],
     background_tasks: BackgroundTasks,
 ):
@@ -581,7 +582,7 @@ async def update_setting(
 async def patch_setting(
     setting_id: int,
     payload: SettingPatch,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("settings.write"))],
     db: Annotated[Database, Depends(get_database)],
     background_tasks: BackgroundTasks,
 ):
@@ -597,7 +598,7 @@ async def patch_setting(
 @router.delete("/settings/{setting_id}", status_code=204)
 async def delete_setting(
     setting_id: int,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("settings.write"))],
     db: Annotated[Database, Depends(get_database)],
     background_tasks: BackgroundTasks,
 ):

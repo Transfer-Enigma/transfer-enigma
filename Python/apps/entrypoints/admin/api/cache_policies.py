@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from data.cache.storage import RedisStorage
-from entrypoints.admin.dependencies.auth import request_auth
+from entrypoints.admin.dependencies.auth import require_permission
 from entrypoints.admin.schemas.data_browser import (
     CacheEntriesResponse,
     CacheEntryItem,
@@ -16,13 +16,14 @@ from services.cache.registry import get_cache_registry
 from services.crud.cache_policies import crud_cache_policies
 from shared.database import Database, get_database
 from shared.models.cache import CacheEntity
+from shared.security import AuthenticatedPrincipal
 
 router = APIRouter(prefix="/cache/policies", tags=["cache-policies"])
 
 
 @router.get("", response_model=list[CachePolicyResponse])
 async def list_cache_policies(
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("cache.read"))],
     db: Annotated[Database, Depends(get_database)],
     source: str | None = Query(None, description="Filter by source"),
     entity: str | None = Query(None, description="Filter by entity"),
@@ -34,7 +35,7 @@ async def list_cache_policies(
 @router.get("/{policy_id}", response_model=CachePolicyResponse)
 async def get_cache_policy(
     policy_id: int,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("cache.read"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -44,7 +45,7 @@ async def get_cache_policy(
 @router.get("/{policy_id}/entries", response_model=CacheEntriesResponse)
 async def list_cache_policy_entries(
     policy_id: int,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("cache.read"))],
     db: Annotated[Database, Depends(get_database)],
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
 ):
@@ -74,7 +75,7 @@ async def list_cache_policy_entries(
 async def update_cache_policy(
     policy_id: int,
     payload: CachePolicyPatch,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("cache.write"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     async with db.session_context() as session:
@@ -86,7 +87,7 @@ async def update_cache_policy(
 
 @router.post("/invalidate", response_model=CacheInvalidateResponse)
 async def invalidate_all_cache(
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("cache.invalidate"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     """Remove every cached value of every configured policy."""
@@ -103,7 +104,7 @@ async def invalidate_all_cache(
 @router.post("/{policy_id}/invalidate", response_model=CacheInvalidateResponse)
 async def invalidate_cache_policy(
     policy_id: int,
-    _: Annotated[None, Depends(request_auth)],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("cache.invalidate"))],
     db: Annotated[Database, Depends(get_database)],
 ):
     """Remove every cached value of a single policy."""
