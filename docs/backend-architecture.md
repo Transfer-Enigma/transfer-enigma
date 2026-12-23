@@ -139,6 +139,10 @@ Current exceptions (verified in code; do not add new ones):
   anonymous context), and returns an `AuthContext` with profit overrides.
 - V2 endpoints depend on `get_auth_context`; demo endpoints are
   `POST /api/v2/demo/validate` and `GET /api/v2/demo/feature-flags`.
+  The same context now also carries the authenticated principal (API key
+  first, then JWT, both resolved against the DB): a non-demo caller needs
+  the `calculator.access` permission, otherwise the dependency returns 403.
+  Demo contexts keep zero permissions and their profit/blur behaviour.
 - Profits (`sea_profit`, `rail_profit`) are applied in `services/demo/` for
   demo users only. Blurred company display is a frontend concern.
 
