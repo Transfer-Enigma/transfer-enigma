@@ -1,4 +1,4 @@
-from services.routes.calculation import _strip_demo_fields
+from services.routes.calculation import strip_demo_fields
 from shared.models.route_entities import RouteSegment
 
 
@@ -7,14 +7,14 @@ class TestStripDemoFields:
         seg1 = _make_segment(company="CompanyA")
         seg2 = _make_segment(company="CompanyB", id=2)
         routes = [([seg1, seg2], None, False, [])]
-        _strip_demo_fields(routes, ["company"])
+        strip_demo_fields(routes, ["company"])
         assert seg1.company is None
         assert seg2.company is None
 
     def test_preserves_other_fields(self):
         seg = _make_segment(company="CompanyA")
         routes = [([seg], None, False, [])]
-        _strip_demo_fields(routes, ["company"])
+        strip_demo_fields(routes, ["company"])
         assert seg.company is None
         assert seg.id == 1
         assert seg.type == "RAIL"
@@ -26,7 +26,7 @@ class TestStripDemoFields:
             ([seg1], None, False, []),
             ([seg2], None, False, []),
         ]
-        _strip_demo_fields(routes, ["company"])
+        strip_demo_fields(routes, ["company"])
         assert seg1.company is None
         assert seg2.company is None
 

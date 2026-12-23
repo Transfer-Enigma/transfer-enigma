@@ -1,28 +1,20 @@
-from typing import Any
-
-from entrypoints.admin.schemas.data_browser import ServiceCreate, ServicePatch, ServiceResponse
 from services.crud.base import CRUDBase, FilterDef
+from shared.models.crud.services import ServiceCreate, ServicePatch
 from shared.orm.service import ServiceModel
 
 
-class CRUDService(CRUDBase):
+class CRUDService(CRUDBase[ServiceModel, ServiceCreate, ServicePatch]):
     model = ServiceModel
     create_schema = ServiceCreate
-    update_schema = ServiceCreate
     patch_schema = ServicePatch
-    response_schema = ServiceResponse
-    list_filters = [
-        FilterDef("q", "name", "like"),
-    ]
-
-    def _apply_list_filters(self, stmt: Any, **filters: Any) -> Any:
-        q = filters.get("q")
-        if q:
-            stmt = stmt.where(
-                ServiceModel.name.like(f"%{q}%")
-                | ServiceModel.internal_name.like(f"%{q}%")
-            )
-        return stmt
+    list_filters = (
+        FilterDef(
+            "q",
+            (ServiceModel.name, ServiceModel.internal_name),
+            "like",
+            description="Search by name or internal_name",
+        ),
+    )
 
 
 crud_services = CRUDService()

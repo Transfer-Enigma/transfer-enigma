@@ -1,46 +1,24 @@
 import json
-from collections.abc import Awaitable
-from typing import cast
 
-from fastapi import HTTPException
-
-from entrypoints.admin.schemas.data_browser import (
-    PointSynonymCreate,
-    PointSynonymPatch,
-    PointSynonymResponse,
-    PointSynonymUpdate,
-)
 from pydantic import BaseModel
 from services.crud.base import CRUDBase
-from shared.models.lang import Lang
-from shared.orm.point_synonym import PointSynonymApplyMode, PointSynonymModel
-from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
+from shared.models.crud.point_synonyms import PointSynonymCreate, PointSynonymPatch
+from shared.orm.point_synonym import PointSynonymModel
 
 _DUPLICATE_DETAIL = "Point synonym with this lang, origin and apply mode already exists"
 
 
-class CRUDPointSynonyms(CRUDBase):
+class CRUDPointSynonyms(CRUDBase[PointSynonymModel, PointSynonymCreate, PointSynonymPatch]):
     model = PointSynonymModel
     create_schema = PointSynonymCreate
-    update_schema = PointSynonymUpdate
     patch_schema = PointSynonymPatch
-    response_schema = PointSynonymResponse
+    unique_fields = ("lang", "origin", "apply_mode")
+    unique_detail = _DUPLICATE_DETAIL
 
-    def _build_instance(self, data: PointSynonymCreate) -> PointSynonymModel:
-        return PointSynonymModel(
-            lang=data.lang,
-            origin=data.origin,
-            synonyms=json.dumps(data.synonyms, ensure_ascii=False),
-            apply_mode=data.apply_mode,
-        )
-
-    def _apply_update(self, model: PointSynonymModel, data: PointSynonymUpdate) -> None:
-        model.lang = data.lang
-        model.origin = data.origin
-        model.synonyms = json.dumps(data.synonyms, ensure_ascii=False)
-        model.apply_mode = data.apply_mode
+    def _model_dump(self, data: BaseModel) -> dict[str, object]:
+        values = super()._model_dump(data)
+        values["synonyms"] = json.dumps(data.model_dump()["synonyms"], ensure_ascii=False)
+        return values
 
     def _apply_patch(self, model: PointSynonymModel, data: PointSynonymPatch) -> None:
         updates = data.model_dump(exclude_unset=True)
@@ -50,7 +28,7 @@ class CRUDPointSynonyms(CRUDBase):
             if value is None:
                 continue
             if key == "synonyms":
-                value = [synonym for synonym in value if synonym.casefold() != origin_key]
+                value = [s for s in value if s.casefold() != origin_key]
                 setattr(model, key, json.dumps(value, ensure_ascii=False))
             else:
                 setattr(model, key, value)
@@ -59,93 +37,6 @@ class CRUDPointSynonyms(CRUDBase):
             # new origin so no dead synonym-equal-to-origin entry survives.
             stored = [s for s in json.loads(model.synonyms) if s.casefold() != origin_key]
             model.synonyms = json.dumps(stored, ensure_ascii=False)
-
-    async def _write_or_conflict(
-        self,
-        session: AsyncSession,
-        operation: Awaitable[BaseModel],
-        *,
-        lang: Lang,
-        origin: str,
-        apply_mode: PointSynonymApplyMode,
-        exclude_id: int | None = None,
-    ) -> PointSynonymResponse:
-        """Run a write, converting a unique-index race into a clean 409.
-
-        The duplicate check before the write closes the common case, but two
-        concurrent transactions can both pass it (there is no row to lock yet)
-        and the second INSERT then fails on the unique index at flush time.
-        Only an integrity failure that leaves the triple taken is a conflict;
-        anything else is re-raised, not masked as 409. The rollback leaves the
-        session usable for the re-check and exit.
-        """
-        try:
-            result = await operation
-        except IntegrityError:
-            await session.rollback()
-            await self.ensure_unique(session, lang, origin, apply_mode, exclude_id=exclude_id)
-            raise
-        return cast(PointSynonymResponse, result)
-
-    async def create(self, session: AsyncSession, data: PointSynonymCreate) -> PointSynonymResponse:
-        return await self._write_or_conflict(
-            session, super().create(session, data), lang=data.lang, origin=data.origin, apply_mode=data.apply_mode
-        )
-
-    async def update(
-        self, session: AsyncSession, id: int, data: PointSynonymUpdate  # noqa: A002
-    ) -> PointSynonymResponse:
-        return await self._write_or_conflict(
-            session,
-            super().update(session, id, data),
-            lang=data.lang,
-            origin=data.origin,
-            apply_mode=data.apply_mode,
-            exclude_id=id,
-        )
-
-    async def patch(
-        self, session: AsyncSession, id: int, data: PointSynonymPatch  # noqa: A002
-    ) -> PointSynonymResponse:
-        current = await self._get_or_404(session, id)
-        return await self._write_or_conflict(
-            session,
-            super().patch(session, id, data),
-            lang=data.lang or current.lang,
-            origin=data.origin or current.origin,
-            apply_mode=data.apply_mode or current.apply_mode,
-            exclude_id=id,
-        )
-
-    async def ensure_unique(
-        self,
-        session: AsyncSession,
-        lang: Lang,
-        origin: str,
-        apply_mode: PointSynonymApplyMode,
-        exclude_id: int | None = None,
-    ) -> None:
-        stmt = select(PointSynonymModel.id).where(
-            PointSynonymModel.lang == lang,
-            PointSynonymModel.origin == origin,
-            PointSynonymModel.apply_mode == apply_mode,
-        )
-        if exclude_id is not None:
-            stmt = stmt.where(PointSynonymModel.id != exclude_id)
-        if (await session.execute(stmt)).scalar_one_or_none() is not None:
-            raise HTTPException(status_code=409, detail=_DUPLICATE_DETAIL)
-
-    async def ensure_patch_unique(
-        self, session: AsyncSession, synonym_id: int, data: PointSynonymPatch
-    ) -> None:
-        current: PointSynonymModel = await self._get_or_404(session, synonym_id)
-        await self.ensure_unique(
-            session,
-            lang=data.lang or current.lang,
-            origin=data.origin or current.origin,
-            apply_mode=data.apply_mode or current.apply_mode,
-            exclude_id=synonym_id,
-        )
 
 
 crud_point_synonyms = CRUDPointSynonyms()

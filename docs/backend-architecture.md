@@ -35,12 +35,12 @@ to `entrypoints/admin/api/`.
 | `entrypoints/user/schemas/` | request/response schemas for the user API |
 | `entrypoints/user/utils/` | small helpers (`group_points.py`) |
 | `entrypoints/admin/api/` | thin routes only: imports, DB dump/load, demo guests, settings, cache policies |
-| `entrypoints/admin/schemas/` | Pydantic request/response models, `from_model()` factories |
+| `entrypoints/admin/schemas/` | Pydantic response models (`from_attributes`) for the admin API |
 | `entrypoints/admin/dependencies/` | JWT auth dependency |
 | `services/routes/` | route calculation orchestration (`calculate_routes`) |
 | `services/points/` | points gathering, grouping, synonym folding (`fetch.py`, `group.py`, `merge.py`) |
 | `services/point_synonyms/` | synonym rules application (`apply.py`) |
-| `services/crud/` | admin CRUD services: `base.py` (`CRUDBase`, `FilterDef`) + one module per entity |
+| `services/crud/` | admin CRUD services: generic `CRUDBase[ModelT, CreateT, PatchT]` + hooks (`base.py`), `CachedCRUDBase` (`cached.py`, settings opts in), domain `Crud*Error` exceptions, one module per entity |
 | `services/routes_loading/` | Google Sheets / XLSX import pipeline (see [`features/admin/data-import.md`](./features/admin/data-import.md)) |
 | `services/rates/` | currency rates: CBR first, cache fallback |
 | `services/demo/` | demo profit and currency conversion |
@@ -48,7 +48,7 @@ to `entrypoints/admin/api/`.
 | `services/settings/` | settings seeding (`ensure_settings`) |
 | `services/db_management/` | DB dump / erase / load for the admin API |
 | `shared/config.py`, `database.py` | settings object; async engine, `Base`, session context |
-| `shared/models/` | domain DTOs: `route_entities.py`, `setting.py`, `cache.py`, `point.py`, `group_points.py` |
+| `shared/models/` | domain DTOs: `route_entities.py`, `setting.py`, `cache.py`, `point.py`, `group_points.py`, `errors.py` (`RouteError`), `calculate_request.py`, `crud/` (admin CRUD input DTOs, one module per entity) |
 | `shared/orm/` | SQLAlchemy models and enums, one module per table |
 | `shared/repositories/` | small read helpers above ORM (`demo_guest.py`, `setting.py`) |
 | `shared/concurrency/` | `Locker` ABC with `LocalLocker` and `RedisLocker` |
@@ -86,13 +86,6 @@ Rules:
 
 Current exceptions (verified in code; do not add new ones):
 
-- `services/crud/*` import schemas from `entrypoints/admin/schemas/`, and
-  `services/demo` imports from `entrypoints/user/schemas/`: services
-  depend upward on entrypoint schemas.
-- `services/crud/*` and `services/points/fetch.py` raise
-  `fastapi.HTTPException`.
-- The user v2 routes handler imports the private `_strip_demo_fields`
-  from `services/routes/calculation.py`.
 - `data/fesco/cache.py` and `data/setings/cached.py` import the cache
   backend and registry from `services/cache/`.
 
@@ -141,22 +134,24 @@ domain objects and response schemas):
 - `locked=True` blocks rename, type change, and deletion; only `value`
   stays editable.
 
-`entrypoints/user/schemas/errors.py`: `RouteError(error_type, error_text,
-source?)`: services raise without `source`; points handlers pass
-`"internal"` / `"external"`.
+`shared/models/errors.py`: `RouteError(error_type, error_text, source?)`
+with `source: Literal["internal", "external"] | None`: services append
+errors without `source`; points handlers pass `"internal"` / `"external"`.
 
 ## Service / API separation
 
 - `services/` does data work: fetching, aggregating, manipulating
-  (e.g. `_strip_demo_fields` in `services/routes/calculation.py`).
+  (e.g. `strip_demo_fields` in `services/routes/calculation.py`).
 - `entrypoints/user/api/` handlers do format conversion only:
-  `calculate_routes()` returns raw models plus errors, and the v2 routes
-  handler owns `_route_result_to_tuple`, `_normalize_routes`, and
+  `calculate_routes()` takes the domain `CalculateRequest` from
+  `shared/models/calculate_request.py` (handlers convert the HTTP form via
+  `CalculateFormRequest.to_domain()`) and returns raw models plus errors;
+  the v2 routes handler owns `_normalize_routes` and
   `_apply_demo_transforms`. Models are returned as-is; there is no response
   flattening layer.
 - No duplicate response models: `entrypoints/user/schemas/routes.py` imports
-  `RouteSegment`, `DropItem`, `ServiceItem` from
-  `shared.models.route_entities`.
+  `NormalizedRoutes` from `shared.models.route_entities` and `RouteError`
+  from `shared.models.errors`.
 
 ## ORM and enums
 

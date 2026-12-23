@@ -6,6 +6,7 @@ from entrypoints.user.api.v2.routes.post import _apply_demo_transforms, _normali
 from entrypoints.user.dependencies.auth_context import AuthContext
 from entrypoints.user.schemas.form_requests import CalculateFormRequest
 from services.routes.calculation import calculate_routes
+from shared.models.calculate_request import CalculateRequest
 from shared.models.route_entities import ContainerItem, PriceItem, RouteResult, RouteSegment
 
 
@@ -58,7 +59,7 @@ def _make_request(
     container_type: int = 20,
     head_truck: bool = False,
     tail_truck: bool = False,
-) -> CalculateFormRequest:
+) -> CalculateRequest:
     return CalculateFormRequest(
         dispatchDate=dispatch_date or datetime.date(2024, 6, 15),
         departureInternalIds=dep_internal or [1],
@@ -69,7 +70,7 @@ def _make_request(
         containerType=container_type,
         headTruck=head_truck,
         tailTruck=tail_truck,
-    )
+    ).to_domain()
 
 
 # ──────────────────────────────────────────────

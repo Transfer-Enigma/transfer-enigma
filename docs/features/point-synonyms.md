@@ -15,7 +15,8 @@ admin CRUD in `services/crud/point_synonyms.py`.
 - Uniqueness follows the database collation. Production runs a `*_ci`
   collation (`DB_COLLATE`, default `utf8mb4_unicode_ci`), so case/accent
   variants collide there; the SQLite test DB compares case-sensitively.
-  `ensure_unique` uses the same DB equality, so each environment is
+  The generic CRUD unique check (`unique_fields` in
+  `services/crud/base.py`) uses the same DB equality, so each environment is
   self-consistent. Reproducing MariaDB folding in SQLite is not feasible
   (SQLite `NOCASE` is ASCII-only); the divergence is documented, not tested.
 
@@ -119,8 +120,9 @@ Under `/admin/api/db/point-synonyms`; the list endpoint has no query
 filters.
 
 - Duplicate `(lang, origin, apply_mode)` triple: **409**, checked before
-  the write (`ensure_unique` / `ensure_patch_unique`); a lost race on the
-  DB unique constraint is converted to the same 409 with rollback.
+  the write by the generic `unique_fields` mechanism in `CRUDBase` (PATCH
+  checks the effective triple the row would end up with); a lost race on
+  the DB unique constraint is converted to the same 409 with rollback.
 - `lang` and `apply_mode` are normalized with `.strip().upper()` on write
   (unknown `lang` fails schema validation: 422). `origin` is stripped
   before length constraints run.

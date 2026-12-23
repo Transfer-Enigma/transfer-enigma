@@ -1,11 +1,6 @@
 from pydantic import BaseModel
-from shared.models.route_entities import DropItem, RouteSegment, ServiceItem
-
-from .errors import RouteError
-
-# FIXME: swagger shows this as tuple[null x4]
-#   Update FastAPI after fix #10400 issue
-NormalizedRoutes = list[tuple[list[RouteSegment], DropItem | None, bool, list[ServiceItem]]]
+from shared.models.errors import RouteError
+from shared.models.route_entities import NormalizedRoutes
 
 
 class RoutesDataResponse(BaseModel):
