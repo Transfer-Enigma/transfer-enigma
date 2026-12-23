@@ -131,7 +131,10 @@ Current exceptions (verified in code; do not add new ones):
   gates every endpoint with `require_permission(...)`: справочники
   `data.read/write` (the `/db/settings` block is `settings.read/write`),
   `data.import`, `db.dump/load/erase`, cache `read/invalidate/write`,
-  and demo guests `demo.read/write`.
+  and demo guests `demo.read/write`. User and role management lives in
+  `api/users.py` / `api/roles.py` (`users.read/write`, `roles.read/write`);
+  the initializer seeds system roles plus the optional bootstrap admin
+  (see `services/users/seed.py`).
 - Demo users authenticate with the `X-Demo-User-UID` header only: the auth
   service is not involved. `get_auth_context` (in `entrypoints/user`) checks
   the header first, falls through to JWT via `request_auth` when the header

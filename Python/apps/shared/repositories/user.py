@@ -1,7 +1,7 @@
 from shared.orm.role import RoleModel
 from shared.orm.user import UserModel
 from shared.security import SYSTEM_ROLE_DEFAULTS
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -32,6 +32,35 @@ async def get_role_by_slug(session: AsyncSession, slug: str) -> RoleModel | None
 
 async def get_role_by_id(session: AsyncSession, role_id: int) -> RoleModel | None:
     return await session.get(RoleModel, role_id)
+
+
+async def list_users(session: AsyncSession) -> list[UserModel]:
+    result = await session.execute(_user_with_role().order_by(UserModel.login))
+    return list(result.scalars().all())
+
+
+async def count_active_admins(session: AsyncSession) -> int:
+    result = await session.execute(
+        select(func.count(UserModel.id))
+        .join(RoleModel, UserModel.role_id == RoleModel.id)
+        .where(RoleModel.slug == "admin", UserModel.is_active.is_(True))
+    )
+    return int(result.scalar_one())
+
+
+async def list_roles_with_user_counts(session: AsyncSession) -> list[tuple[RoleModel, int]]:
+    result = await session.execute(
+        select(RoleModel, func.count(UserModel.id))
+        .outerjoin(UserModel, UserModel.role_id == RoleModel.id)
+        .group_by(RoleModel.id)
+        .order_by(RoleModel.slug)
+    )
+    return [(role, int(count)) for role, count in result.all()]
+
+
+async def count_users_by_role(session: AsyncSession, role_id: int) -> int:
+    result = await session.execute(select(func.count(UserModel.id)).where(UserModel.role_id == role_id))
+    return int(result.scalar_one())
 
 
 async def ensure_system_roles(session: AsyncSession) -> None:
