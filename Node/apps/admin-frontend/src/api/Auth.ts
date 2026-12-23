@@ -10,6 +10,10 @@ interface ILoginResponse {
 
 interface IMeResponse {
     username: string;
+    role: string | null;
+    role_name: string | null;
+    auth_method: string | null;
+    permissions: string[];
 }
 
 export async function login(credentials: ILoginCredentials): Promise<ILoginResponse> {

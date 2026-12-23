@@ -3,6 +3,7 @@ import axios from "axios";
 import { deleteAllData, updateFromFile, updateFromGsheets, uploadBackup } from "@/api/Data";
 import { API_ENDPOINTS } from "@/api/ApiConfig";
 import { UpdateResponse } from "@/interfaces/Data";
+import { hasPermission } from "@/services/Auth";
 
 function formatApiError(e: unknown, fallback: string): string {
     if (axios.isAxiosError(e)) {
@@ -24,6 +25,10 @@ export default function DataImport() {
     const [ showWarnings, setShowWarnings ] = useState(false);
     const backupFileInputRef = useRef<HTMLInputElement | null>(null);
     const dataFileInputRef = useRef<HTMLInputElement | null>(null);
+    const canImport = hasPermission("data.import");
+    const canDump = hasPermission("db.dump");
+    const canLoad = hasPermission("db.load");
+    const canErase = hasPermission("db.erase");
 
     const handleOperation = async (operation: () => Promise<void | UpdateResponse>, successText: string) => {
         setLoading(true);
@@ -54,6 +59,8 @@ export default function DataImport() {
     const handleUpdateFromFile = () => dataFileInputRef.current?.click();
 
     const handleDeleteAllData = async () => {
+        if (!window.confirm("Удалить все данные? Это действие нельзя отменить."))
+            return;
         await handleOperation(
             async () => deleteAllData(),
             "Все данные успешно удалены.",
@@ -91,6 +98,8 @@ export default function DataImport() {
     };
 
     const handleHardUpdate = async () => {
+        if (!window.confirm("Hard update удалит все данные и загрузит их заново из Google Sheets. Продолжить?"))
+            return;
         setLoading(true);
         setMessage(null);
         setError(null);
@@ -151,24 +160,36 @@ export default function DataImport() {
             <h1>Загрузка данных</h1>
 
             <div className="button-group">
-                <button type="button" onClick={ handleUpdateFromGsheets } disabled={ loading }>
-                    Обновить из Google Sheets
-                </button>
-                <button type="button" onClick={ handleUpdateFromFile } disabled={ loading }>
-                    Обновить из XLSX файла
-                </button>
-                <button type="button" onClick={ handleDeleteAllData } disabled={ loading }>
-                    Удалить все данные
-                </button>
-                <button type="button" onClick={ handleCreateBackup } disabled={ loading }>
-                    Создать резервную копию
-                </button>
-                <button type="button" onClick={ handleUploadBackup } disabled={ loading }>
-                    Загрузить резервную копию
-                </button>
-                <button type="button" onClick={ handleHardUpdate } disabled={ loading }>
-                    Hard update
-                </button>
+                {canImport && (
+                    <button type="button" onClick={ handleUpdateFromGsheets } disabled={ loading }>
+                        Обновить из Google Sheets
+                    </button>
+                )}
+                {canImport && (
+                    <button type="button" onClick={ handleUpdateFromFile } disabled={ loading }>
+                        Обновить из XLSX файла
+                    </button>
+                )}
+                {canErase && (
+                    <button type="button" onClick={ handleDeleteAllData } disabled={ loading }>
+                        Удалить все данные
+                    </button>
+                )}
+                {canDump && (
+                    <button type="button" onClick={ handleCreateBackup } disabled={ loading }>
+                        Создать резервную копию
+                    </button>
+                )}
+                {canLoad && (
+                    <button type="button" onClick={ handleUploadBackup } disabled={ loading }>
+                        Загрузить резервную копию
+                    </button>
+                )}
+                {canImport && canDump && canErase && (
+                    <button type="button" onClick={ handleHardUpdate } disabled={ loading }>
+                        Hard update
+                    </button>
+                )}
             </div>
 
             { message && <div className="message success">{ message }</div> }

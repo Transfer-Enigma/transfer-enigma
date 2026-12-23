@@ -42,7 +42,7 @@ Rules:
 | `pages/` | route screens (see below) |
 | `layouts/` | `MainLayout`, `EmptyLayout` |
 | `interfaces/` | shared types: `Auth`, `Setting`, `DemoGuest`, `CachePolicy`, `PointSynonym`, `Data` |
-| `providers/` | `RequireAuth` route guard |
+| `providers/` | `RequireAuth` route guard (login + effective permissions from `/me`; the backend re-checks every permission, the guard only drives UX) |
 | `resources/` | static resources |
 
 ### Pages

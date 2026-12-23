@@ -1,6 +1,6 @@
 import { ILoginCredentials } from "@/interfaces/Auth";
 import * as AuthAPI from "@/api/Auth";
-import { ROUTES } from "@/constants";
+import { ADMIN_PANEL_PERMISSIONS, ROUTES } from "@/constants";
 import router from "@/router";
 
 async function updateUserInfo() {
@@ -10,6 +10,10 @@ async function updateUserInfo() {
         const response = await AuthAPI.me();
         if (getUserName() !== response.username)
             localStorage.setItem("username", response.username);
+        const roleName = response.role_name || response.role || "";
+        if (getRoleName() !== roleName)
+            localStorage.setItem("roleName", roleName);
+        localStorage.setItem("userPermissions", JSON.stringify(response.permissions ?? []));
     } catch {
         await logout();
     }
@@ -66,6 +70,11 @@ export async function login(credentials: ILoginCredentials) {
 
         await updateUserInfo();
 
+        if (getUserName() && !hasAnyPermission(ADMIN_PANEL_PERMISSIONS)) {
+            window.location.href = ROUTES.MAIN_SITE;
+            return false;
+        }
+
         if (response.accessTokenExpiredIn)
             startUserInfoUpdateInterval(Math.floor(response.accessTokenExpiredIn * 60 * 1000 / 2));
 
@@ -86,6 +95,8 @@ export async function logout() {
         /** @suppress no-empty due to we don't need to log this error */
     } finally {
         localStorage.removeItem("username");
+        localStorage.removeItem("roleName");
+        localStorage.removeItem("userPermissions");
         stopUserInfoUpdateIntervalId();
 
         await router.navigate(ROUTES.LOGIN);
@@ -93,5 +104,21 @@ export async function logout() {
 }
 
 export const getUserName = () => localStorage.getItem("username") || null;
+
+export const getRoleName = () => localStorage.getItem("roleName") || null;
+
+export const getPermissions = (): string[] => {
+    try {
+        const parsed: unknown = JSON.parse(localStorage.getItem("userPermissions") || "[]");
+        return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string") : [];
+    } catch {
+        return [];
+    }
+};
+
+export const hasPermission = (permission: string) => getPermissions().includes(permission);
+
+export const hasAnyPermission = (permissions: readonly string[]) =>
+    permissions.some((permission) => hasPermission(permission));
 
 export const isAuth = () => !!getUserName();

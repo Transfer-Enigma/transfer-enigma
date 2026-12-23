@@ -1,6 +1,7 @@
 import axios from "axios";
 import { createPointSynonym, deletePointSynonym, listPointSynonyms, updatePointSynonym } from "@/api/PointSynonyms";
 import type { IPointSynonym, IPointSynonymPayload, PointSynonymApplyMode } from "@/interfaces/PointSynonym";
+import { hasPermission } from "@/services/Auth";
 import { FormEvent, useEffect, useRef, useState } from "react";
 
 const blank: IPointSynonymPayload = { lang: "RU", origin: "", synonyms: [], apply_mode: "SEARCH" };
@@ -59,6 +60,7 @@ function validateSynonyms(origin: string, synonyms: string[]): string | null {
 }
 
 export default function PointSynonyms() {
+    const canWrite = hasPermission("data.write");
     const [ items, setItems ] = useState<IPointSynonym[]>([]);
     const [ form, setForm ] = useState(blank);
     const [ editing, setEditing ] = useState<number | null>(null);
@@ -192,17 +194,17 @@ export default function PointSynonyms() {
         <h1>Синонимы точек</h1>
         {loading && <p>Загрузка…</p>}
         {error && <div className="message error">{error}{loadFailed && <button type="button" onClick={ () => void load() } style={ { marginLeft: "0.5rem" } }>Повторить</button>}</div>}
-        <form className="button-group" onSubmit={ submit }>
+        {canWrite && (<form className="button-group" onSubmit={ submit }>
             <label>Язык<select disabled={ saving || deletingId !== null } value={ form.lang } onChange={ e => setForm({ ...form, lang: e.target.value as "RU" | "EN" }) }><option>RU</option><option>EN</option></select></label>
             <label>Оригинал (без скобок)<input required disabled={ saving || deletingId !== null } value={ form.origin } onChange={ e => setForm({ ...form, origin: e.target.value }) } /></label>
             <label>Синонимы (по одному на строку, без скобок)<textarea disabled={ saving || deletingId !== null } value={ form.synonyms.join("\n") } onChange={ e => setForm({ ...form, synonyms: e.target.value.split("\n") }) } /></label>
             <label>Применение<select disabled={ saving || deletingId !== null } value={ form.apply_mode } onChange={ e => setForm({ ...form, apply_mode: e.target.value as PointSynonymApplyMode }) }>{Object.entries(MODE_LABELS).map(([ value, label ]) => <option key={ value } value={ value }>{label}</option>)}</select></label>
             <button type="submit" disabled={ saving || deletingId !== null }>{saving ? "Сохранение…" : editing === null ? "Добавить" : "Сохранить"}</button>
             {editing !== null && <button type="button" disabled={ saving || deletingId !== null } onClick={ resetForm }>Отмена</button>}
-        </form>
+        </form>)}
         <table><thead><tr><th>Язык</th><th>Оригинал</th><th>Синонимы</th><th>Применение</th><th></th></tr></thead>
             <tbody>
-                {items.map(item => <tr key={ item.id }><td>{item.lang}</td><td>{item.origin}</td><td>{item.synonyms.join(", ")}</td><td>{modeLabel(item.apply_mode)}</td><td><button disabled={ saving || deletingId !== null } onClick={ () => edit(item) }>Изменить</button><button disabled={ saving || deletingId !== null } onClick={ () => void remove(item) }>{deletingId === item.id ? "Удаление…" : "Удалить"}</button></td></tr>)}
+                {items.map(item => <tr key={ item.id }><td>{item.lang}</td><td>{item.origin}</td><td>{item.synonyms.join(", ")}</td><td>{modeLabel(item.apply_mode)}</td><td>{canWrite && <><button disabled={ saving || deletingId !== null } onClick={ () => edit(item) }>Изменить</button><button disabled={ saving || deletingId !== null } onClick={ () => void remove(item) }>{deletingId === item.id ? "Удаление…" : "Удалить"}</button></>}</td></tr>)}
                 {!loading && items.length === 0 && <tr><td colSpan={ 5 }>Пока нет синонимов</td></tr>}
             </tbody>
         </table>
