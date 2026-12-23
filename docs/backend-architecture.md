@@ -169,6 +169,9 @@ source?)`: services raise without `source`; points handlers pass
   already enforces the values (a `CHECK` is a no-op for enums, and
   `check_constraint` is not even a recognized `Enum` kwarg). Applied
   migrations are history and keep their flags.
+- `users` and `roles` tables back accounts and customizable roles: a user
+  references a role by `role_id`, and the role carries its permission list.
+  System roles (`admin`, `manager`, `user`) are seeded by the migration.
 - ORM float columns pin `Float` explicitly: `mapped_column()` without a type
   resolves to `Double` (`DOUBLE` on MariaDB) while the migrations use
   `sa.Float()` (`FLOAT`, single precision), so autogenerate perpetually
