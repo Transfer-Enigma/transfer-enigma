@@ -8,6 +8,7 @@ export const ROUTES = {
     DEMO_GUESTS: `${import.meta.env.VITE_PUBLIC_URL || ""}/demo-guests`,
     SYNONYMS: `${import.meta.env.VITE_PUBLIC_URL || ""}/point-synonyms`,
     CONTAINERS: `${import.meta.env.VITE_PUBLIC_URL || ""}/containers`,
+    REFERENCE_TABLES: `${import.meta.env.VITE_PUBLIC_URL || ""}/reference-tables`,
     SETTINGS: `${import.meta.env.VITE_PUBLIC_URL || ""}/settings`,
     CACHE: `${import.meta.env.VITE_PUBLIC_URL || ""}/cache`,
     MAIN_SITE: import.meta.env.VITE_REACT_ROUTING_MAIN_SITE || "/",
