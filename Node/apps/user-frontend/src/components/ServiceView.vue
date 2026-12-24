@@ -20,16 +20,18 @@ const checked = computed<boolean>({
 </script>
 
 <template>
-    <div class="row" :class="{ 'service-unchecked': !checked }">
+    <div class="row" :class="{ 'service-unchecked': !checked && !service.included }">
         <div class="col-md-1 print-mode--hidden">
-            <BeautifulRatio :is-disabled="service.mandatory" v-model="checked" />
+            <BeautifulRatio :is-disabled="service.mandatory || service.included" v-model="checked" />
         </div>
         <div class="col-md-6 service-name-col">
             <div>{{ service.name }}</div>
             <small v-if="service.description" class="text-muted">{{ service.description }}</small>
         </div>
         <div class="col-md-4 service-price-col text-end">
-            <span>{{ service.price }} {{ service.currency }}</span>
+            <span v-if="service.included">включено в тариф</span>
+            <span v-else-if="service.price === null || service.currency === null">цена не уточнена</span>
+            <span v-else>{{ service.price }} {{ service.currency }}</span>
         </div>
     </div>
 </template>

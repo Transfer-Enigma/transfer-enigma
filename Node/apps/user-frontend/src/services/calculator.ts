@@ -238,7 +238,7 @@ function processRoutes(routes: (RouteDescriptor | RouteExtendedDescriptor)[], so
 
         const services = routeDescriptor[3];
         for (const service of services) {
-            if (!service.checked)
+            if (!service.checked || service.included || service.price === null || service.currency === null)
                 continue;
 
             const [inc, incWithConv] = convertToCurrentRate(service.price, service.currency);
