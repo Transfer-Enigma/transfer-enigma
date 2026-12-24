@@ -89,6 +89,11 @@ Service price states are distinct and never collapsed into each other:
 - a service included in the main tariff (`included`, from FESCO
   `InclMainServicePrice`) is shown but never charged again.
 
+At the shared boundary of two weight buckets (20DC at exactly 24t) the
+closing bucket wins, so a bucketed service such as guard is charged
+once; a route priced only for the upper bucket is not returned at
+exactly 24t (product confirmation pending).
+
 ## Deduplication and expired routes
 
 - The same route can be produced many times (price x service combinations);
