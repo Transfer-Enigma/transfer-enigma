@@ -79,8 +79,34 @@ Currency codes are stored UPPERCASE; the loader normalizes at write time
 
 - Route prices: stripped and uppercased; empty defaults to `USD` for SEA
   and `РУБ` for RAIL/TRUCK.
-- Service prices: uppercased, default `USD`.
+- Service prices: uppercased; a missing or blank currency stays
+  unknown (no invented default), and an empty price loads as unknown
+  instead of dropping the service.
 - Drop-off currency is hardcoded `USD` (never read from the sheet).
+
+## Service VAT flags
+
+Service price columns may carry an optional `<service>_vat` companion
+in the fields config (`1`/`да` = VAT included, `0`/`нет` = not
+included, absent column or value = unknown). The flag is stored on
+`service_prices.vat_included` and only gates analogue estimation (see
+the route-calculation doc); it does not change any price.
+
+## 40DC prices
+
+Optional 40DC prices use the fields-config keys `sea_40dc`,
+`rail_40dc`, `truck_40dc` and their currency companions
+`sea_40dc_currency`, `rail_40dc_currency`, `truck_40dc_currency`.
+Each key names a sheet column (the value is the header text in that
+sheet, like the other price columns); the seeded default config
+leaves all six keys empty, which disables the columns entirely.
+Configure a header in the `data-import:uploader-fields-config`
+setting to load that column. When a key is empty, or a configured
+sheet lacks the column, no 40DC prices are loaded and 40DC requests
+use the HC fallback described in the route-calculation doc. Invalid
+values in present 40DC price/currency columns are reported per cell
+like the other legs, and a missing 40DC currency defaults to `USD`
+for SEA and `РУБ` for RAIL/TRUCK.
 
 ## Synonyms sheet
 

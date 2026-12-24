@@ -29,6 +29,7 @@ to `entrypoints/admin/api/`.
 | Package | Holds |
 |---|---|
 | `cli/` | CLI debugging tools over the HTTP APIs (see [`features/cli.md`](./features/cli.md)) |
+| `scheduler/` | background jobs in a dedicated process: interval registry (`runner.py`), one-shot CLI (`run_job.py`), jobs under `scheduler/jobs/`; every run is recorded in `job_logs` |
 | `entrypoints/auth/` | auth service only; no business logic |
 | `entrypoints/user/api/v2/`, `api/v3/` | versioned calculator endpoints; v3 adds SSE route streaming and folded points |
 | `entrypoints/user/dependencies/` | `auth.py` (JWT), `auth_context.py` (JWT + demo header) |
