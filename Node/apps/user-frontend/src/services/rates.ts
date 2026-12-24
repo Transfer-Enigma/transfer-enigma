@@ -45,7 +45,12 @@ export const lockRates = async (coro: Promise<void>) => useRates().setLocker(cor
 export const isConversationNeeded = (currency: string) =>
     ["RUB", "RUR", "РУБ"].indexOf(currency.toUpperCase()) === -1;
 
-export function convertToCurrentRate(value: number, fromCurrency: string, percents?: number): [number, number] {
+export function convertToCurrentRate(
+    value: number,
+    fromCurrency: string,
+    percents?: number,
+    applyPercentsToRouble: boolean = false,
+): [number, number] {
     const { rates, currentRateValue } = useRates();
     if (!currentRateValue) throw new Error("No current rate selected!");
 
@@ -54,7 +59,7 @@ export function convertToCurrentRate(value: number, fromCurrency: string, percen
 
     const result = value / currentRateValue * fromRate;
 
-    percents = isConversationNeeded(fromCurrency) ? percents ?? 0 : 0;
+    percents = applyPercentsToRouble || isConversationNeeded(fromCurrency) ? percents ?? 0 : 0;
     const resultWithConv = result * (1 + percents / 100);
 
     return [result, resultWithConv];
