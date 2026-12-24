@@ -218,8 +218,8 @@ class RouteBuilder:
 
         stmt: Select = select(*seg_aliases, *drop_aliases).select_from(seg_aliases[0])
 
-        # Price JOIN for first segment
-        stmt = stmt.join(
+        # Outer price JOIN: routes priced only for other containers still return, with no base price
+        stmt = stmt.outerjoin(
             price_aliases[0],
             and_(
                 seg_aliases[0].id == price_aliases[0].route_id,
@@ -237,7 +237,7 @@ class RouteBuilder:
             join_on = and_(*resolved) if resolved else true()
             stmt = stmt.join(seg_aliases[i], join_on)
 
-            stmt = stmt.join(
+            stmt = stmt.outerjoin(
                 price_aliases[i],
                 and_(
                     seg_aliases[i].id == price_aliases[i].route_id,
