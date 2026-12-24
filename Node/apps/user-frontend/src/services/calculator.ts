@@ -241,7 +241,8 @@ function processRoutes(routes: (RouteDescriptor | RouteExtendedDescriptor)[], so
             if (!service.checked || service.included || service.price === null || service.currency === null)
                 continue;
 
-            const [inc, incWithConv] = convertToCurrentRate(service.price, service.currency);
+            // A service carries its leg percent, applied once in the with-conversion total even for rouble services.
+            const [inc, incWithConv] = convertToCurrentRate(service.price, service.currency, service.conversation_percents ?? 0, true);
 
             minSumPrice += inc;
             maxSumPrice += inc;

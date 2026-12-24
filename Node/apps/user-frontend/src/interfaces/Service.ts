@@ -7,4 +7,5 @@ export interface IService {
     checked: boolean;
     mandatory: boolean;
     included?: boolean;
+    conversation_percents?: number;
 }
