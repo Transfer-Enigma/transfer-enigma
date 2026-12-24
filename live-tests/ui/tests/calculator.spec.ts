@@ -17,7 +17,7 @@ async function fillCalculatorAndSubmit(page: Page, data: SeededData) {
     await openPointDropdownOption(page, "Пункт отправления", data.startPoint.city, data.startPoint.city);
     await expect(page.getByLabel("Пункт прибытия")).toBeEnabled();
     await openPointDropdownOption(page, "Пункт прибытия", data.endPoint.city, data.endPoint.city);
-    await page.getByLabel("Тип контейнера").selectOption("20");
+    await page.getByLabel("Тип контейнера").selectOption("20DC");
     await page.getByLabel("Вес груза (т)").fill("10");
     await expect(page.locator('button[type="submit"]').first()).toBeEnabled();
     await page.locator('button[type="submit"]').first().click();
