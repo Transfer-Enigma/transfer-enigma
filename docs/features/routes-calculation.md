@@ -67,10 +67,21 @@ drop need not cover the whole validity of the routes).
 
 ## Container filtering
 
-The user picks a size (20/40 ft) and a cargo weight. Containers whose size
-matches and whose weight range contains the weight are candidates (type
-DC/HC does not filter). Prices are looked up per container; a route
+The user picks a container type (`20DC`, `40DC`, `40HC`; legacy size-only
+values `20`/`40` normalize to `20DC`/`40HC`) and a cargo weight.
+Containers whose size and type match and whose weight range contains
+the weight are candidates. Prices are looked up per container; a route
 without a price for the requested container is not returned.
+
+For a `40DC` request both DC and HC containers are candidates, so an
+HC-only route still matches after a 40DC container enters the catalog
+(and its HC guard service and drop-off stay matched). Per segment,
+exact-type prices win when present; when only HC prices exist the
+segment is marked `container_substituted` so the card (and the letter)
+can show the requested and actual types separately. The substitution
+label is only set for this `40DC` to HC fallback. FESCO fetches each
+container type separately, so duplicate offers for the same segments
+are collapsed there, keeping the copy with the most exact-type legs.
 
 ## Services
 
