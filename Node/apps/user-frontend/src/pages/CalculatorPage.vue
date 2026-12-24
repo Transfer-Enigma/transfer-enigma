@@ -14,6 +14,7 @@ import { useRoutes } from "@/stores/routes";
 import { useRouter } from "vue-router";
 import { checkCargoCodes, parseCargoCodes } from "@/services/cargo";
 import { buildLetterRequest, createLetter } from "@/services/letter";
+import type { LetterProfits } from "@/services/letter";
 import { useToast } from "@/composables/useToast";
 import { computed, nextTick, onMounted, provide, ref, watch } from "vue";
 
@@ -86,6 +87,12 @@ const cargoCheck = ref<ICargoCheckResult | null>(null);
 
 provide("cargoCheck", cargoCheck);
 
+const letterProfits = ref<LetterProfits>({
+    sea: { amount: null, currency: "USD" },
+    rail: { amount: null, currency: "RUB" },
+    drop: { amount: null, currency: "USD" },
+    truck: { amount: null, currency: "RUB" },
+});
 const letterHideCounterparties = ref<boolean>(false);
 const invoiceDateModel = ref<string>(new Date().toLocaleDateString("en-CA"));
 const letterText = ref<string>("");
@@ -104,6 +111,7 @@ async function generateLetter() {
     try {
         const request = buildLetterRequest(
             selected,
+            letterProfits.value,
             letterHideCounterparties.value,
             invoiceDateModel.value || null,
             cargoCheck.value,
@@ -301,6 +309,15 @@ onMounted(() => {
 
         <div class="mb-3" v-if="routesRef?.length">
             <h3>Письмо клиенту</h3>
+            <div class="row g-2">
+                <div class="col-md-3" v-for="(label, article) in { sea: 'Море', rail: 'ЖД', drop: 'Drop-off', truck: 'Авто' }" :key="article">
+                    <label class="form-label">Прибыль: {{ label }}</label>
+                    <div class="input-group">
+                        <input type="number" class="form-control" v-model="letterProfits[article].amount" placeholder="0" />
+                        <input type="text" class="form-control" v-model="letterProfits[article].currency" style="max-width: 5rem" />
+                    </div>
+                </div>
+            </div>
             <div class="row g-2 mt-1 align-items-end">
                 <div class="col-md-3">
                     <label class="form-label">Дата счёта</label>

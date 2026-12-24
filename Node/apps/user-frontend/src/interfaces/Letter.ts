@@ -44,6 +44,11 @@ export interface ILetterRouteInput {
     services: ILetterServiceInput[];
 }
 
+export interface ILetterProfitInput {
+    amount: number | null;
+    currency: string;
+}
+
 export interface ILetterCargoInput {
     sanctions_status: string | null;
     sanctions_manual: boolean;
@@ -54,7 +59,13 @@ export interface ILetterCargoInput {
 
 export interface ILetterRequest {
     routes: ILetterRouteInput[];
+    sea_profit: ILetterProfitInput;
+    rail_profit: ILetterProfitInput;
+    drop_profit: ILetterProfitInput;
+    truck_profit: ILetterProfitInput;
     hide_counterparties: boolean;
     invoice_date: string | null;
     cargo: ILetterCargoInput | null;
 }
+
+export type LetterProfitArticle = "sea" | "rail" | "drop" | "truck";

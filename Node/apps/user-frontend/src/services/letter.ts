@@ -4,15 +4,19 @@ import { convertToCurrentRate } from "@/services/rates";
 import type { ICargoCheckResult } from "@/interfaces/Cargo";
 import type {
     ILetterPriceInput,
+    ILetterProfitInput,
     ILetterRequest,
     ILetterRouteInput,
     ILetterSegmentInput,
+    LetterProfitArticle,
 } from "@/interfaces/Letter";
 import type {
     IMultiPriceSegment,
     ISinglePriceSegment,
     RouteExtendedDescriptor,
 } from "@/interfaces/Routes";
+
+export type LetterProfits = Record<LetterProfitArticle, ILetterProfitInput>;
 
 function chosenPrice(
     segment: IMultiPriceSegment | ISinglePriceSegment,
@@ -74,6 +78,7 @@ function toSegmentInput(segment: IMultiPriceSegment | ISinglePriceSegment): ILet
 
 export function buildLetterRequest(
     routes: RouteExtendedDescriptor[],
+    profits: LetterProfits,
     hideCounterparties: boolean,
     invoiceDate: string | null,
     cargoCheck: ICargoCheckResult | null,
@@ -113,6 +118,10 @@ export function buildLetterRequest(
 
     return {
         routes: letterRoutes,
+        sea_profit: profits.sea,
+        rail_profit: profits.rail,
+        drop_profit: profits.drop,
+        truck_profit: profits.truck,
         hide_counterparties: hideCounterparties,
         invoice_date: invoiceDate,
         cargo: cargoCheck
