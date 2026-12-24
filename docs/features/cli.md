@@ -37,5 +37,8 @@ python -m cli sheets search <ws>            # Search (--column optional, --colum
 python -m cli sheets find <company>         # Cross-worksheet company search (--columns, --csv, --output, --count)
 ```
 
+`route-query --type` takes a container type (`20DC`, `40DC`, `40HC`);
+legacy sizes `20`/`40` are also accepted and sent as `20DC`/`40HC`.
+
 Modules: `cli/main.py` (command group), `cli/auth.py` (login, token
 storage), `cli/route_query.py`, `cli/db_explorer.py`, `cli/sheets_reader.py`.

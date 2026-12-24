@@ -14,6 +14,7 @@ const containerWeightModel = defineModel<number>("containerWeight");
 
 const headTruckModel = defineModel<boolean>("headTruck", { required: false, default: false });
 const tailTruckModel = defineModel<boolean>("tailTruck", { required: false, default: false });
+const viaAlternativePortsModel = defineModel<boolean>("viaAlternativePorts", { required: false, default: false });
 
 const emit = defineEmits(["calculate", "reset"]);
 
@@ -390,6 +391,15 @@ onMounted(async () => {
                 />
                 <label class="form-check-label" for="toDoorCheck">До двери</label>
             </div>
+            <div class="form-check">
+                <input
+                    class="form-check-input"
+                    type="checkbox"
+                    id="viaAlternativePortsCheck"
+                    v-model="viaAlternativePortsModel"
+                />
+                <label class="form-check-label" for="viaAlternativePortsCheck">Поиск через альтернативные порты</label>
+            </div>
         </div>
 
         <div class="mb-3">
@@ -401,8 +411,9 @@ onMounted(async () => {
                 required
             >
                 <option selected disabled value="">Выберите тип контейнера</option>
-                <option value="20">20'DC</option>
-                <option value="40">40'HC</option>
+                <option value="20DC">20'DC</option>
+                <option value="40DC">40'DC</option>
+                <option value="40HC">40'HC</option>
             </select>
         </div>
 

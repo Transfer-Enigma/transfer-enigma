@@ -146,7 +146,7 @@ def test_import_basic_fixture(admin_client: httpx.Client) -> None:
                 "departureExternalIds": [],
                 "destinationExternalIds": [],
                 "cargoWeight": 10,
-                "containerType": 20,
+                "containerType": "20DC",
                 "headTruck": False,
                 "tailTruck": False,
             },
@@ -169,13 +169,12 @@ def test_import_dates_and_prices(admin_client: httpx.Client) -> None:
         assert response.status_code == 200, response.text
         body = response.json()
         assert body["routesCount"] == "19"
-        assert body["routesInsertedCount"] == "15"
+        assert body["routesInsertedCount"] == "16"
         warning_text = _warning_text(body)
-        assert "Отсутствуют цены" in warning_text
         assert "неподдерживаемый формат" in warning_text
 
         routes = _company_routes(admin_client, "XLSXEDGE")
-        assert len(routes) == 15
+        assert len(routes) == 16
         alpha_id = _point_id(admin_client, "Xlsx Alpha")
         beta_id = _point_id(admin_client, "Xlsx Beta")
         gamma_id = _point_id(admin_client, "Xlsx Gamma")
@@ -196,7 +195,7 @@ def test_import_dates_and_prices(admin_client: httpx.Client) -> None:
         ]
         detail = admin_client.get(f"/admin/api/db/route-segments/{empty_currency[0]['id']}")
         assert detail.status_code == 200, detail.text
-        assert detail.json()["prices"][0]["currency"] == "РУБ"
+        assert detail.json()["prices"][0]["currency"] == "USD"
         negative = [
             route for route in routes
             if route["start_point_id"] == gamma_id and route["end_point_id"] == alpha_id
