@@ -4,6 +4,7 @@ import logging
 from shared.models.letter import (
     LetterCargoInput,
     LetterPriceInput,
+    LetterProfitInput,
     LetterRequest,
     LetterRouteInput,
     LetterSegmentInput,
@@ -27,6 +28,52 @@ def _convert(amount: float, from_currency: str | None, to_currency: str, rates: 
     return amount * from_rate / to_rate
 
 
+def _article(segment_type: str | None) -> str | None:
+    normalized = (segment_type or "").lower()
+    if normalized == "sea":
+        return "sea"
+    if normalized == "rail":
+        return "rail"
+    if normalized == "truck":
+        return "truck"
+    if "sea" in normalized and "rail" in normalized:
+        return "sea"
+    if "sea" in normalized:
+        return "sea"
+    if "rail" in normalized:
+        return "rail"
+    if "truck" in normalized:
+        return "truck"
+    return None
+
+
+def _profit_for(article: str | None, request: LetterRequest) -> LetterProfitInput | None:
+    profit = {
+        "sea": request.sea_profit,
+        "rail": request.rail_profit,
+        "truck": request.truck_profit,
+        "drop": request.drop_profit,
+    }.get(article or "")
+    if profit is None or not profit.amount:
+        return None
+    return profit
+
+
+def _apply_profit(
+    value: float,
+    currency: str,
+    profit: LetterProfitInput,
+    rates: dict[str, float],
+    unknowns: list[str] | None = None,
+) -> float:
+    converted = _convert(profit.amount or 0.0, profit.currency, currency, rates)
+    if converted is None:
+        if unknowns is not None:
+            unknowns.append(f"прибыль ({profit.currency})")
+        return value
+    return value + converted
+
+
 def _fmt(amount: float) -> str:
     return f"{amount:,.2f}".replace(",", " ")
 
@@ -38,6 +85,7 @@ def _day(value: str | None) -> str | None:
 def _component_line(
     label: str,
     price: LetterPriceInput | None,
+    value_override: float | None,
     rates: dict[str, float],
     unknowns: list[str],
 ) -> tuple[str, float | None]:
@@ -45,7 +93,7 @@ def _component_line(
         unknowns.append(label)
         return f"{label}: цена не уточнена", None
 
-    value = price.value
+    value = price.value if value_override is None else value_override
     converted = _convert(value, price.currency, "USD", rates)
     total = converted * (1 + price.conversation_percents / 100) if converted is not None else None
     if total is None:
@@ -140,7 +188,7 @@ def _service_lines(
         price = LetterPriceInput(
             value=service.price, currency=service.currency, conversation_percents=service.conversation_percents
         )
-        line, total = _component_line(service.name, price, rates, unknowns)
+        line, total = _component_line(service.name, price, None, rates, unknowns)
         suffixes = _service_suffixes(service)
         if suffixes:
             line += " [" + "; ".join(suffixes) + "]"
@@ -175,7 +223,11 @@ def _legs_and_drop_lines(
     total_usd = 0.0
 
     for segment in route.segments:
-        line, total = _component_line(_segment_label(segment, request), segment.price, rates, unknowns)
+        profit = _profit_for(_article(segment.type), request)
+        value = None
+        if segment.price is not None and profit is not None:
+            value = _apply_profit(segment.price.value, segment.price.currency, profit, rates, unknowns)
+        line, total = _component_line(_segment_label(segment, request), segment.price, value, rates, unknowns)
         lines.append(f"- {line}")
         if total is not None:
             total_usd += total
@@ -183,7 +235,13 @@ def _legs_and_drop_lines(
     if route.drop is None:
         lines.append("- Drop-off: включён")
     else:
-        line, total = _component_line("Drop-off", route.drop, rates, unknowns)
+        drop_profit = _profit_for("drop", request)
+        drop_value = (
+            _apply_profit(route.drop.value, route.drop.currency, drop_profit, rates, unknowns)
+            if drop_profit is not None
+            else None
+        )
+        line, total = _component_line("Drop-off", route.drop, drop_value, rates, unknowns)
         lines.append(f"- {line}")
         if total is not None:
             total_usd += total
