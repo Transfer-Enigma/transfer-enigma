@@ -35,7 +35,11 @@ from shared.exceptions.routes_loading import (
     PointsWithNanException,
 )
 from shared.models.lang import Lang
-from shared.models.upoader_fields_config import UploaderFieldsConfig
+from shared.models.upoader_fields_config import (
+    UploaderFieldsConfig,
+    container_price_columns_for,
+    container_price_columns_for_leg,
+)
 from shared.orm.point_synonym import PointSynonymApplyMode
 from shared.orm.route import (
     ContainerOwner,
@@ -235,7 +239,7 @@ def _ensure_required_columns(df: DataFrame, fields_config: UploaderFieldsConfig)
 def process_dropp_df(processed_dropp_df: DataFrame, warnings, fields_config: UploaderFieldsConfig):
     processed_dropp_df = select_cols(
         processed_dropp_df,
-        fields_config.model_dump(exclude={"services", "services_with_container"}).values(),
+        fields_config.model_dump(exclude={"services", "services_with_container", "container_price_columns"}).values(),
     )
     _ensure_required_columns(processed_dropp_df, fields_config)
     processed_dropp_df = process_numeric_and_string_cols(
@@ -301,20 +305,14 @@ def process_dropp_df(processed_dropp_df: DataFrame, warnings, fields_config: Upl
 def process_routes_df(processed_routes_df, route_type: RouteType, warnings, fields_config: UploaderFieldsConfig):
     processed_routes_df = select_cols(
         processed_routes_df,
-        fields_config.model_dump(exclude={"services", "services_with_container"}).values(),
+        fields_config.model_dump(exclude={"services", "services_with_container", "container_price_columns"}).values(),
     )
     _ensure_required_columns(processed_routes_df, fields_config)
 
     processed_routes_df = process_numeric_and_string_cols(
         processed_routes_df,
         {
-            fields_config.sea_20dc,
-            fields_config.sea_40hc,
-            fields_config.rail_40hc,
-            fields_config.rail_20dc24t,
-            fields_config.rail_20dc28t,
-            fields_config.truck_20dc,
-            fields_config.truck_40hc,
+            *(getattr(fields_config, entry.price_field, "") for entry in container_price_columns_for(fields_config)),
             fields_config.conversation_percents,
             *(getattr(fields_config, service_column) for service_column in fields_config.services),
             *(getattr(fields_config, service_column) for service_column in fields_config.services_with_container),
@@ -355,15 +353,16 @@ def process_routes_df(processed_routes_df, route_type: RouteType, warnings, fiel
 
     processed_routes_df = processed_routes_df.dropna(subset=routes_df_dropna_subset)
 
-    route_price_columns = {
-        RouteType.SEA: [fields_config.sea_20dc, fields_config.sea_40hc],
-        RouteType.RAIL: [
-            fields_config.rail_20dc24t,
-            fields_config.rail_20dc28t,
-            fields_config.rail_40hc,
-        ],
-        RouteType.TRUCK: [fields_config.truck_20dc, fields_config.truck_40hc],
-    }[route_type]
+    leg_by_route_type = {
+        RouteType.SEA: "sea",
+        RouteType.RAIL: "rail",
+        RouteType.TRUCK: "truck",
+    }
+    leg = leg_by_route_type.get(route_type)
+    if leg is None:
+        raise InvalidRouteTypeException(route_type)
+    leg_price_columns = container_price_columns_for_leg(fields_config, leg)
+    route_price_columns = [getattr(fields_config, entry.price_field, "") for entry in leg_price_columns]
     service_price_columns = [
         *(getattr(fields_config, name) for name in fields_config.services),
         *(getattr(fields_config, name) for name in fields_config.services_with_container),
@@ -375,15 +374,9 @@ def process_routes_df(processed_routes_df, route_type: RouteType, warnings, fiel
         route_type.value,
         lambda value: parse_price(value)[1],
     )
-    route_currency_columns = {
-        RouteType.SEA: [fields_config.sea_20dc_currency, fields_config.sea_40hc_currency],
-        RouteType.RAIL: [
-            fields_config.rail_20dc24t_currency,
-            fields_config.rail_20dc28t_currency,
-            fields_config.rail_40hc_currency,
-        ],
-        RouteType.TRUCK: [fields_config.truck_20dc_currency, fields_config.truck_40hc_currency],
-    }[route_type]
+    route_currency_columns = [
+        getattr(fields_config, entry.currency_field, "") for entry in leg_price_columns
+    ]
     service_currency_columns = [
         getattr(fields_config, f"{name}_currency")
         for name in (*fields_config.services, *fields_config.services_with_container)
@@ -397,32 +390,10 @@ def process_routes_df(processed_routes_df, route_type: RouteType, warnings, fiel
     )
     _collect_inverted_periods(processed_routes_df, fields_config, warnings, route_type.value)
 
-    if route_type is RouteType.SEA:
-        processed_routes_df[fields_config.sea_20dc] = (
-            processed_routes_df[fields_config.sea_20dc].apply(price_filter)
-        )
-        processed_routes_df[fields_config.sea_40hc] = (
-            processed_routes_df[fields_config.sea_40hc].apply(price_filter)
-        )
-    elif route_type is RouteType.RAIL:
-        processed_routes_df[fields_config.rail_40hc] = (
-            processed_routes_df[fields_config.rail_40hc].apply(price_filter)
-        )
-        processed_routes_df[fields_config.rail_20dc24t] = (
-            processed_routes_df[fields_config.rail_20dc24t].apply(price_filter)
-        )
-        processed_routes_df[fields_config.rail_20dc28t] = (
-            processed_routes_df[fields_config.rail_20dc28t].apply(price_filter)
-        )
-    elif route_type is RouteType.TRUCK:
-        processed_routes_df[fields_config.truck_20dc] = (
-            processed_routes_df[fields_config.truck_20dc].apply(price_filter)
-        )
-        processed_routes_df[fields_config.truck_40hc] = (
-            processed_routes_df[fields_config.truck_40hc].apply(price_filter)
-        )
-    else:
-        raise InvalidRouteTypeException(route_type)
+    for entry in leg_price_columns:
+        price_column = getattr(fields_config, entry.price_field, "")
+        if price_column and price_column in processed_routes_df.columns:
+            processed_routes_df[price_column] = processed_routes_df[price_column].apply(price_filter)
 
     _apply_route_defaults(processed_routes_df, route_type, fields_config)
     _normalize_is_through(processed_routes_df, fields_config, warnings, route_type.value)
@@ -459,22 +430,18 @@ def _apply_route_defaults(df: DataFrame, route_type: RouteType, fc: UploaderFiel
     for col_name in [fc.dropp_off_point, fc.comment, fc.timetable]:
         _ensure_column(df, col_name)
 
-    match route_type:
-        case RouteType.TRUCK:
-            price_cols = [fc.truck_20dc_currency, fc.truck_40hc_currency]
-            default_currency = "РУБ"
-        case RouteType.SEA:
-            price_cols = [fc.sea_20dc_currency, fc.sea_40hc_currency]
-            default_currency = "USD"
-        case RouteType.RAIL:
-            price_cols = [fc.rail_20dc24t_currency, fc.rail_20dc28t_currency, fc.rail_40hc_currency]
-            default_currency = "РУБ"
-        case _:
-            price_cols = []
-            default_currency = "РУБ"
-
-    for price_col in price_cols:
-        _ensure_column(df, price_col, default_currency, default_currency)
+    leg_by_route_type = {
+        RouteType.SEA: "sea",
+        RouteType.RAIL: "rail",
+        RouteType.TRUCK: "truck",
+    }
+    # SEA leg currencies default to USD like the uploader; other legs keep the rouble default.
+    leg = leg_by_route_type.get(route_type)
+    if leg is not None:
+        for entry in container_price_columns_for_leg(fc, leg):
+            currency_column = getattr(fc, entry.currency_field, "")
+            if currency_column:
+                _ensure_column(df, currency_column, entry.default_currency, entry.default_currency)
 
 
 def _normalize_string_columns(df: DataFrame, fc: UploaderFieldsConfig):
@@ -791,6 +758,7 @@ async def load_data(  # noqa: C901
     containers = await load_containers(db_session, [
         {"size": 20, "weight_from": 0, "weight_to": 24, "type": "DC", "name": "20DC≤24t"},
         {"size": 20, "weight_from": 24, "weight_to": 28, "type": "DC", "name": "20DC 24-28t"},
+        {"size": 40, "weight_from": 0, "weight_to": 28, "type": "DC", "name": "40DC≤28t"},
         {"size": 40, "weight_from": 0, "weight_to": 28, "type": "HC", "name": "40HC≤28t"},
     ])
 
