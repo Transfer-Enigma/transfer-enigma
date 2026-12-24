@@ -1,3 +1,4 @@
+import datetime
 import json
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -11,6 +12,7 @@ from shared.orm.container import ContainerModel
 from shared.orm.drop import DropModel
 from shared.orm.point import PointModel
 from shared.orm.point_synonym import PointSynonymApplyMode, PointSynonymModel
+from shared.orm.rental import RentalRateModel
 from shared.orm.route import PriceModel, RouteModel, ServicePriceModel
 from shared.orm.service import ServiceModel
 from shared.orm.setting import SettingModel
@@ -362,6 +364,99 @@ class CargoCodeMappingResponse(BaseModel):
     @classmethod
     def from_model(cls, model: CargoCodeMappingModel) -> CargoCodeMappingResponse:
         return cls(id=model.id, code=model.code, name=model.name)
+
+
+# ─── Rental rates ─────────────────────────────────────────────────────────────
+
+
+def _normalize_optional_currency(value: str | None) -> str | None:
+    return value.strip().upper() if value and value.strip() else None
+
+
+def _to_date(value: datetime.date) -> datetime.date:
+    return value.date() if isinstance(value, datetime.datetime) else value
+
+
+class RentalRateCreate(BaseModel):
+    pickup_point_id: int
+    return_point_id: int
+    container_id: int
+    price: float | None = None
+    currency: str | None = None
+    conversation_percents: float | None = None
+    deposit_value: float | None = None
+    deposit_currency: str | None = None
+    free_days: int | None = Field(default=None, ge=0)
+    daily_rate: float | None = None
+    daily_currency: str | None = None
+    effective_from: datetime.date
+    effective_to: datetime.date
+
+    @field_validator("currency", "deposit_currency", "daily_currency")
+    @classmethod
+    def _normalize_currencies(cls, value: str | None) -> str | None:
+        return _normalize_optional_currency(value)
+
+
+class RentalRateUpdate(RentalRateCreate):
+    pass
+
+
+class RentalRatePatch(BaseModel):
+    pickup_point_id: int | None = None
+    return_point_id: int | None = None
+    container_id: int | None = None
+    price: float | None = None
+    currency: str | None = None
+    conversation_percents: float | None = None
+    deposit_value: float | None = None
+    deposit_currency: str | None = None
+    free_days: int | None = Field(default=None, ge=0)
+    daily_rate: float | None = None
+    daily_currency: str | None = None
+    effective_from: datetime.date | None = None
+    effective_to: datetime.date | None = None
+
+    @field_validator("currency", "deposit_currency", "daily_currency")
+    @classmethod
+    def _normalize_currencies(cls, value: str | None) -> str | None:
+        return _normalize_optional_currency(value)
+
+
+class RentalRateResponse(BaseModel):
+    id: int  # noqa: A003
+    pickup_point_id: int
+    return_point_id: int
+    container_id: int
+    price: float | None = None
+    currency: str | None = None
+    conversation_percents: float | None = None
+    deposit_value: float | None = None
+    deposit_currency: str | None = None
+    free_days: int | None = None
+    daily_rate: float | None = None
+    daily_currency: str | None = None
+    effective_from: datetime.date
+    effective_to: datetime.date
+
+    @classmethod
+    def from_model(cls, model: RentalRateModel) -> RentalRateResponse:
+        return cls(
+            id=model.id,
+            pickup_point_id=model.pickup_point_id,
+            return_point_id=model.return_point_id,
+            container_id=model.container_id,
+            price=model.price,
+            currency=model.currency,
+            conversation_percents=model.conversation_percents,
+            deposit_value=model.deposit_value,
+            deposit_currency=model.deposit_currency,
+            free_days=model.free_days,
+            daily_rate=model.daily_rate,
+            daily_currency=model.daily_currency,
+            effective_from=_to_date(model.effective_from),
+            effective_to=_to_date(model.effective_to),
+        )
 
 
 # ─── Containers ───────────────────────────────────────────────────────────────
