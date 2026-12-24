@@ -173,7 +173,7 @@ function processRoutes(routes: (RouteDescriptor | RouteExtendedDescriptor)[], so
         const routeDescriptor = route.length === 2 ? (route as RouteExtendedDescriptor)[0] : (route as RouteDescriptor);
 
         for (const segment of routeDescriptor[0]) {
-            if ((segment as ISinglePriceSegment).price) {
+            if ((segment as ISinglePriceSegment).price !== undefined) {
                 const singlePriceSegment = segment as ISinglePriceSegment;
 
                 // Without conversation percents
@@ -226,7 +226,7 @@ function processRoutes(routes: (RouteDescriptor | RouteExtendedDescriptor)[], so
         }
 
         const drop = routeDescriptor[1];
-        if (drop?.price) {
+        if (drop) {
             const [inc, incWithConv] = convertToCurrentRate(drop.price, drop.currency, drop.conversation_percents);
 
             minSumPrice += inc;
