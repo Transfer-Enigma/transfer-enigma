@@ -175,6 +175,17 @@ route itself, so collapsing a group never loses a selection.
 Grouping is on by default and can be switched off in the results
 header (persisted in `localStorage`).
 
+## Alternative ports
+
+With `viaAlternativePorts` enabled, internal destinations expand with
+the neighbouring ports linked in the `alternative_ports` table
+(maintained through the admin `/db/alternative-ports` CRUD). An
+alternative port stays a separate point — it is never folded into the
+requested port by synonyms. Routes arriving through one are marked
+`arrived_via_alternative_port` on the arrival segment; the onward
+transfer to the requested port has no price in the tables, so such
+routes are incomplete rather than silently assuming free transfer.
+
 ## Feature flags
 
 DB-backed settings in group `feature-flag`, read in `find_all_paths()` via

@@ -60,6 +60,7 @@ class RouteSegment(BaseModel):
     container_shipment_terms: str | None = None
     container_owner: str | None = None
     container_substituted: bool = False
+    arrived_via_alternative_port: bool = False
     prices: list[PriceItem] = []
 
 
