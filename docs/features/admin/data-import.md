@@ -84,6 +84,25 @@ Currency codes are stored UPPERCASE; the loader normalizes at write time
   instead of dropping the service.
 - Drop-off currency is hardcoded `USD` (never read from the sheet).
 
+## Container price columns
+
+Route prices are loaded through the `container_price_columns` mapping in
+the uploader fields config: each entry names a leg (`sea`/`rail`/`truck`),
+the fields-config keys for the price and currency sheet columns, the
+container `(size, type, weight_from, weight_to)` the price belongs to, and
+the default currency used when the currency cell is empty. The seeded
+defaults cover the current ten price columns (SEA 20DC/40DC/40HC, RAIL
+20DC in both weight buckets plus 40DC/40HC, TRUCK 20DC/40DC/40HC).
+The 40DC keys (`sea_40dc`, `rail_40dc`, `truck_40dc` and their currency
+companions) default to empty, which disables those columns entirely;
+configure a header in the `data-import:uploader-fields-config` setting
+(either the price-field key or the mapping entry) to load that column.
+When a key is empty, or a configured sheet lacks the column, no 40DC
+prices are loaded and 40DC requests use the HC fallback described in the
+route-calculation doc. Invalid values in present price/currency columns
+are reported per cell like the other legs. A SEA 20DC price also prices
+the 20DC 24-28t bucket, as before.
+
 ## Synonyms sheet
 
 The same import can load point synonyms from a single worksheet; format,
