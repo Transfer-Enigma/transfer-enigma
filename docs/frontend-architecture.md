@@ -76,7 +76,7 @@ TypeScript + Bootstrap 5.
 | `composables/` | `useBlurredFields`, `useCalculationStatus`, `useToast` |
 | `stores/` | Pinia stores: `user`, `router`, `lang`, `points`, `rates`, `routes`, `demoAuth`, `featureFlags`, `synonyms` |
 | `services/` | business logic: auth, calculator, points, rates, synonyms, redirects, theme |
-| `api_helpers/` | fetch wrappers: `user`, `routes`, `points`, `rates` (all point fetchers call `/api/v3/points/...`) |
+| `api_helpers/` | fetch wrappers: `user`, `routes`, `points`, `rates`, `containers` (point fetchers call `/api/v3/points/...`, container catalog calls `/api/v3/containers`) |
 | `helpers/` | `requests.ts` (`fetchAsJSON` + demo headers), `currency.ts`, `lang.ts` |
 | `interfaces/` | shared TypeScript interfaces |
 | `providers/` | `auth.ts` (demo/feature-flag wiring, see below) |

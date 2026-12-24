@@ -38,6 +38,7 @@ interface ISegment {
     container_owner: string;
     container_transfer_terms: string;
     container_shipment_terms: string;
+    container_substituted?: boolean;
 
     comment?: string;
     timetable?: string;
