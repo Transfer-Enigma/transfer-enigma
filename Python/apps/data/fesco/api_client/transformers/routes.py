@@ -40,7 +40,8 @@ def transform_service(service: dict) -> ServiceItem | None:
         description=service["ServiceName"],
         hint=service.get("ServiceComment") or None,
         checked=service.get("checked", False),
-        mandatory=service.get("Default", False) and service.get("InclMainServicePrice", False),
+        mandatory=service.get("Default", False) and not service.get("InclMainServicePrice", False),
+        included=bool(service.get("InclMainServicePrice", False)),
         currency=service["ContPrice"][0]["Currency"] if service.get("ContPrice") else None,
         price=(
             service["ContPrice"][0]["Price"] * service["ContPrice"][0]["Quantity"]

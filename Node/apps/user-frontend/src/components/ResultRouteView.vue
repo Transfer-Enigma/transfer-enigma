@@ -74,7 +74,7 @@ watch(allRoutesSelectedSignalRef, () => (routeSelected.value = allRoutesSelected
                     <div class="col-md-11">
                         <SinglePriceSegment
                             :segment="segment as ISinglePriceSegment"
-                            v-if="(segment as ISinglePriceSegment).price"
+                            v-if="(segment as ISinglePriceSegment).price !== undefined"
                             @update:price="(val: number) => $emit('update:singlePrice', val, i)"
                         />
                         <MultiPriceSegment

@@ -79,6 +79,25 @@ general (all containers) or container-specific. Filtering happens after
 the DB query: only general services and services for the requested
 containers survive.
 
+Service price states are distinct and never collapsed into each other:
+
+- an explicit `0` is a real zero price and stays on the route;
+- a missing price or currency stays unknown (`None`) — no value is
+  invented at load time or on the card, and the service is not added
+  to the total (marking totals with unknown services as incomplete
+  is the next PR in the stack);
+- a service included in the main tariff (`included`, from FESCO
+  `InclMainServicePrice`) is shown but never charged again.
+
+At the shared boundary of two weight buckets (20DC at exactly 24t) the
+closing bucket wins, so a bucketed service such as guard is charged
+once; a route priced only for the upper bucket is not returned at
+exactly 24t (product confirmation pending). A service carries the
+same `conversation_percents` as its leg, and the frontend applies
+that percentage once in the with-conversion total for charged
+services of any currency, roubles included; leg prices keep the
+existing rule that the percentage applies only to non-rouble prices.
+
 ## Deduplication and expired routes
 
 - The same route can be produced many times (price x service combinations);
