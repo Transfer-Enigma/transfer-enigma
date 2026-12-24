@@ -310,9 +310,9 @@ async def _run_calculation(dialog: BotDialog) -> list[RouteResult]:
     return routes
 
 
-async def _apply_text_fields(dialog: BotDialog, text: str, parsed) -> list[str]:  # noqa: C901
+async def _apply_labelled_points(dialog: BotDialog, text: str, parsed, fetch_date) -> list[str]:
     notes: list[str] = []
-    fetch_date = _dialog_date(dialog)
+    departure_ids = (dialog.origin_internal_ids, dialog.origin_external_ids)
 
     if parsed.origin_query:
         resolved = await _resolve_point(parsed.origin_query, fetch_date, "origin")
@@ -321,10 +321,7 @@ async def _apply_text_fields(dialog: BotDialog, text: str, parsed) -> list[str]:
         else:
             notes.append(f"Не нашёл пункт отправления: {parsed.origin_query}")
     if parsed.destination_query:
-        resolved = await _resolve_point(
-            parsed.destination_query, fetch_date, "destination",
-            (dialog.origin_internal_ids, dialog.origin_external_ids),
-        )
+        resolved = await _resolve_point(parsed.destination_query, fetch_date, "destination", departure_ids)
         if resolved:
             dialog.destination_internal_ids, dialog.destination_external_ids, dialog.destination_name = resolved
         else:
@@ -335,16 +332,15 @@ async def _apply_text_fields(dialog: BotDialog, text: str, parsed) -> list[str]:
         if resolved:
             dialog.origin_internal_ids, dialog.origin_external_ids, dialog.origin_name = resolved
     if not dialog.destination_name and not parsed.destination_query:
-        remainder = text
-        if dialog.origin_name:
-            remainder = text.replace(dialog.origin_name, " ")
-        resolved = await _resolve_point(
-            remainder, fetch_date, "destination",
-            (dialog.origin_internal_ids, dialog.origin_external_ids),
-        )
+        remainder = text.replace(dialog.origin_name, " ") if dialog.origin_name else text
+        departure_ids = (dialog.origin_internal_ids, dialog.origin_external_ids)
+        resolved = await _resolve_point(remainder, fetch_date, "destination", departure_ids)
         if resolved and resolved[2] != dialog.origin_name:
             dialog.destination_internal_ids, dialog.destination_external_ids, dialog.destination_name = resolved
+    return notes
 
+
+def _apply_scalar_fields(dialog: BotDialog, parsed) -> None:
     if parsed.container_type:
         dialog.container_type = parsed.container_type
     if parsed.cargo_weight is not None:
@@ -355,17 +351,58 @@ async def _apply_text_fields(dialog: BotDialog, text: str, parsed) -> list[str]:
         dialog.dispatch_date = (datetime.date.today() + datetime.timedelta(days=1)).isoformat()
     if parsed.cargo_codes is not None:
         dialog.cargo_codes = parsed.cargo_codes
+
+
+async def _apply_text_fields(dialog: BotDialog, text: str, parsed) -> list[str]:
+    notes = await _apply_labelled_points(dialog, text, parsed, _dialog_date(dialog))
+    _apply_scalar_fields(dialog, parsed)
     return notes
 
 
-async def handle_message(user_id: int, text: str) -> str:  # noqa: C901
+async def _letter_reply(user_id: int, dialog: BotDialog, selection: list[int]) -> str:
+    chosen = [
+        RouteResult.model_validate(dialog.candidates[number - 1])
+        for number in selection
+        if 1 <= number <= len(dialog.candidates)
+    ]
+    if not chosen:
+        return f"Номера вне диапазона. Выберите вариант от 1 до {len(dialog.candidates)}."
+
+    profits = await _load_user_profits(user_id)
+    cargo_input = None
+    if dialog.cargo_codes:
+        cargo_check = await compute_cargo_check(dialog.cargo_codes, "by_code")
+        cargo_input = LetterCargoInput(
+            sanctions_status=cargo_check.sanctions_status,
+            sanctions_manual=cargo_check.sanctions_manual,
+            guard_status=cargo_check.guard_status,
+            assumption_value=cargo_check.assumption_value,
+            assumption_currency=cargo_check.assumption_currency,
+        )
+    rates, rates_date = await get_rates()
+    letter_request = LetterRequest(
+        routes=[_to_letter_route(route) for route in chosen],
+        sea_profit=profits["sea"],
+        rail_profit=profits["rail"],
+        drop_profit=profits["drop"],
+        truck_profit=profits["truck"],
+        cargo=cargo_input,
+    )
+    letter = build_letter(letter_request, {key.upper(): value for key, value in rates.items()}, rates_date)
+    await _save_dialog(user_id, BotDialog())
+    return letter[:4000]
+
+
+async def handle_message(user_id: int, text: str) -> str:
     if text.strip().lower().startswith("/help"):
         return HELP_TEXT
 
     profit_updates = parse_profit_command(text)
     if profit_updates is not None:
         await _save_user_profits(user_id, profit_updates)
-        saved = ", ".join(f"{article}={amount:g} {currency}" for article, (amount, currency) in profit_updates.items())
+        saved = ", ".join(
+            f"{article}={amount:g} {currency}" for article, (amount, currency) in profit_updates.items()
+        )
         return f"Прибыль для писем сохранена: {saved}"
 
     if text.strip().lower().startswith("/profit"):
@@ -379,36 +416,7 @@ async def handle_message(user_id: int, text: str) -> str:  # noqa: C901
         return HELP_TEXT
 
     if dialog.stage == "results" and parsed.selection:
-        chosen = [
-            RouteResult.model_validate(dialog.candidates[number - 1])
-            for number in parsed.selection
-            if 1 <= number <= len(dialog.candidates)
-        ]
-        if not chosen:
-            return f"Номера вне диапазона. Выберите вариант от 1 до {len(dialog.candidates)}."
-        profits = await _load_user_profits(user_id)
-        cargo_input = None
-        if dialog.cargo_codes:
-            cargo_check = await compute_cargo_check(dialog.cargo_codes, "by_code")
-            cargo_input = LetterCargoInput(
-                sanctions_status=cargo_check.sanctions_status,
-                sanctions_manual=cargo_check.sanctions_manual,
-                guard_status=cargo_check.guard_status,
-                assumption_value=cargo_check.assumption_value,
-                assumption_currency=cargo_check.assumption_currency,
-            )
-        rates, rates_date = await get_rates()
-        letter_request = LetterRequest(
-            routes=[_to_letter_route(route) for route in chosen],
-            sea_profit=profits["sea"],
-            rail_profit=profits["rail"],
-            drop_profit=profits["drop"],
-            truck_profit=profits["truck"],
-            cargo=cargo_input,
-        )
-        letter = build_letter(letter_request, {key.upper(): value for key, value in rates.items()}, rates_date)
-        await _save_dialog(user_id, BotDialog())
-        return letter[:4000]
+        return await _letter_reply(user_id, dialog, parsed.selection)
 
     notes = await _apply_text_fields(dialog, text, parsed)
 

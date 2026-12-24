@@ -86,7 +86,56 @@ def _labelled_value(text: str, labels: tuple[str, ...], stop_labels: tuple[str, 
     return None
 
 
-def parse_message(text: str, today: datetime.date) -> ParsedMessage:  # noqa: C901
+def _parse_container(lowered: str) -> str | None:
+    container_match = re.search(r"(20|40)\s*['’]?\s*(dc|hc)?", lowered)
+    if not container_match:
+        return None
+    size, kind = container_match.group(1), container_match.group(2)
+    if size == "20":
+        return "20DC"
+    return "40DC" if kind == "dc" else "40HC"
+
+
+def _parse_weight(lowered: str) -> float | None:
+    weight_match = re.search(r"(\d+(?:[.,]\d+)?)\s*(кг|kg|т(?:онн[ауы]?)?\b|t\b)", lowered)
+    if not weight_match:
+        return None
+    value = float(weight_match.group(1).replace(",", "."))
+    return value / 1000 if weight_match.group(2) in ("кг", "kg") else value
+
+
+def _parse_date(text: str, lowered: str, today: datetime.date) -> tuple[str | None, bool]:
+    date_match = re.search(r"(\d{4})-(\d{2})-(\d{2})", text) or re.search(r"(\d{2})\.(\d{2})\.(\d{4})", text)
+    if date_match:
+        parts = [int(part) for part in date_match.groups()]
+        try:
+            parsed_date = (
+                datetime.date(parts[0], parts[1], parts[2])
+                if len(date_match.group(1)) == 4
+                else datetime.date(parts[2], parts[1], parts[0])
+            )
+            return parsed_date.isoformat(), False
+        except ValueError:
+            return None, False
+    if "завтра" in lowered:
+        return (today + datetime.timedelta(days=1)).isoformat(), False
+    if "сегодня" in lowered:
+        return today.isoformat(), False
+    return None, "пропустить" in lowered or "skip" in lowered
+
+
+def _parse_codes(text: str) -> list[str] | None:
+    codes_match = re.search(r"(?:коды|tn ved|hs)\s*[:\-]?\s*(.+)$", text, flags=re.IGNORECASE)
+    if not codes_match:
+        return None
+    return [
+        token.replace(".", "").strip()
+        for token in re.split(r"[,\s;]+", codes_match.group(1))
+        if token.replace(".", "").strip().isdigit()
+    ]
+
+
+def parse_message(text: str, today: datetime.date) -> ParsedMessage:
     lowered = text.lower().strip()
     parsed = ParsedMessage()
 
@@ -105,48 +154,10 @@ def parse_message(text: str, today: datetime.date) -> ParsedMessage:  # noqa: C9
     stop_labels = ("откуда", "куда", "from", "to", "вес", "контейнер", "контейнерa", "дата", "коды", "weight", "date")
     parsed.origin_query = _labelled_value(text, ("откуда", "from"), ("куда", "to") + stop_labels[2:])
     parsed.destination_query = _labelled_value(text, ("куда", "to"), stop_labels)
-
-    container_match = re.search(r"(20|40)\s*['’]?\s*(dc|hc)?", lowered)
-    if container_match:
-        size, kind = container_match.group(1), container_match.group(2)
-        if size == "20":
-            parsed.container_type = "20DC"
-        elif kind == "dc":
-            parsed.container_type = "40DC"
-        else:
-            parsed.container_type = "40HC"
-
-    weight_match = re.search(r"(\d+(?:[.,]\d+)?)\s*(кг|kg|т(?:онн[ауы]?)?\b|t\b)", lowered)
-    if weight_match:
-        value = float(weight_match.group(1).replace(",", "."))
-        parsed.cargo_weight = value / 1000 if weight_match.group(2) in ("кг", "kg") else value
-
-    date_match = re.search(r"(\d{4})-(\d{2})-(\d{2})", text) or re.search(r"(\d{2})\.(\d{2})\.(\d{4})", text)
-    if date_match:
-        parts = [int(part) for part in date_match.groups()]
-        try:
-            parsed.dispatch_date = (
-                datetime.date(parts[0], parts[1], parts[2]).isoformat()
-                if len(date_match.group(1)) == 4
-                else datetime.date(parts[2], parts[1], parts[0]).isoformat()
-            )
-        except ValueError:
-            parsed.dispatch_date = None
-    elif "завтра" in lowered:
-        parsed.dispatch_date = (today + datetime.timedelta(days=1)).isoformat()
-    elif "сегодня" in lowered:
-        parsed.dispatch_date = today.isoformat()
-    elif "пропустить" in lowered or "skip" in lowered:
-        parsed.skip_date = True
-
-    codes_match = re.search(r"(?:коды|tn ved|hs)\s*[:\-]?\s*(.+)$", text, flags=re.IGNORECASE)
-    if codes_match:
-        parsed.cargo_codes = [
-            token.replace(".", "").strip()
-            for token in re.split(r"[,\s;]+", codes_match.group(1))
-            if token.replace(".", "").strip().isdigit()
-        ]
-
+    parsed.container_type = _parse_container(lowered)
+    parsed.cargo_weight = _parse_weight(lowered)
+    parsed.dispatch_date, parsed.skip_date = _parse_date(text, lowered, today)
+    parsed.cargo_codes = _parse_codes(text)
     return parsed
 
 
