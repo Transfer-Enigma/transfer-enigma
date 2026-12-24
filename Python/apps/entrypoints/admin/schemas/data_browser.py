@@ -241,8 +241,8 @@ class PricePayload(BaseModel):
 class ServicePricePayload(BaseModel):
     service_id: int
     container_id: int | None = None
-    currency: str
-    price: float
+    currency: str | None = None
+    price: float | None = None
 
 
 class PriceResponse(BaseModel):
@@ -267,8 +267,8 @@ class ServicePriceResponse(BaseModel):
     id: int  # noqa: A003
     service_id: int
     container_id: int | None
-    currency: str
-    price: float
+    currency: str | None
+    price: float | None
 
     @classmethod
     def from_model(cls, model: ServicePriceModel) -> ServicePriceResponse:

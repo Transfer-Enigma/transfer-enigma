@@ -1,0 +1,177 @@
+import datetime
+from types import SimpleNamespace
+
+import pytest
+from services.routes_loading.detail.uploader import create_route, create_route_service
+from shared.exceptions.routes_loading import NoPriceInRouteException
+from shared.orm.route import RouteType
+
+from ...factories import (
+    CompanyFactory,
+    ContainerFactory,
+    PointFactory,
+    RouteFactory,
+    ServiceFactory,
+)
+
+
+def _fields_config() -> SimpleNamespace:
+    return SimpleNamespace(docs="docs_price", docs_currency="docs_currency")
+
+
+def test_create_route_service_keeps_explicit_zero_price():
+    route = RouteFactory()
+    services = {"docs_price": ServiceFactory()}
+    row = {"docs_price": 0, "docs_currency": "usd "}
+
+    service_price = create_route_service(route, services, None, "docs", row, _fields_config())
+
+    assert service_price is not None
+    assert service_price.price == 0.0
+    assert service_price.currency == "USD"
+
+
+def test_create_route_service_keeps_unknown_price_and_currency():
+    route = RouteFactory()
+    services = {"docs_price": ServiceFactory()}
+    row = {"docs_price": None, "docs_currency": None}
+
+    service_price = create_route_service(route, services, None, "docs", row, _fields_config())
+
+    assert service_price is not None
+    assert service_price.price is None
+    assert service_price.currency is None
+
+
+def test_create_route_service_does_not_invent_currency():
+    route = RouteFactory()
+    services = {"docs_price": ServiceFactory()}
+    row = {"docs_price": 100, "docs_currency": None}
+
+    service_price = create_route_service(route, services, None, "docs", row, _fields_config())
+
+    assert service_price is not None
+    assert service_price.price == 100.0
+    assert service_price.currency is None
+
+
+def test_create_route_service_whitespace_currency_becomes_none():
+    route = RouteFactory()
+    services = {"docs_price": ServiceFactory()}
+    row = {"docs_price": 100, "docs_currency": " "}
+
+    service_price = create_route_service(route, services, None, "docs", row, _fields_config())
+
+    assert service_price is not None
+    assert service_price.price == 100.0
+    assert service_price.currency is None
+
+
+def test_create_route_service_empty_string_price_becomes_none():
+    route = RouteFactory()
+    services = {"docs_price": ServiceFactory()}
+
+    for empty_price in ("", " "):
+        row = {"docs_price": empty_price, "docs_currency": "USD"}
+        service_price = create_route_service(route, services, None, "docs", row, _fields_config())
+        assert service_price is not None
+        assert service_price.price is None
+        assert service_price.currency == "USD"
+
+
+def test_create_route_service_keeps_currency_with_unknown_price():
+    route = RouteFactory()
+    services = {"docs_price": ServiceFactory()}
+    row = {"docs_price": None, "docs_currency": "eur "}
+
+    service_price = create_route_service(route, services, None, "docs", row, _fields_config())
+
+    assert service_price is not None
+    assert service_price.price is None
+    assert service_price.currency == "EUR"
+
+
+def _sea_route_fields() -> SimpleNamespace:
+    return SimpleNamespace(
+        container_transfer_terms="ctt",
+        container_shipment_terms="cst",
+        container_condition="cc",
+        sea_20dc="sea20",
+        sea_20dc_currency="sea20_currency",
+        sea_40hc="sea40",
+        sea_40hc_currency="sea40_currency",
+        company="company",
+        start_point="start_point",
+        end_point="end_point",
+        dropp_off_point="dropp_off_point",
+        effective_from="effective_from",
+        effective_to="effective_to",
+        comment="comment",
+        timetable="timetable",
+        is_through="is_through",
+        conversation_percents="conversation_percents",
+        services=set(),
+        services_with_container={},
+    )
+
+
+def _create_sea_route(sea20, sea40):
+    containers = {
+        (20, 0, 24): ContainerFactory(size=20, weight_from=0, weight_to=24),
+        (20, 24, 28): ContainerFactory(size=20, weight_from=24, weight_to=28),
+        (40, 0, 28): ContainerFactory(size=40, weight_from=0, weight_to=28),
+    }
+    companies = {"CO": CompanyFactory(name="CO")}
+    points = {
+        "alpha": PointFactory(city="Alpha"),
+        "beta": PointFactory(city="Beta"),
+    }
+    row = {
+        "ctt": "FIFO",
+        "cst": "FOR",
+        "cc": "COC",
+        "sea20": sea20,
+        "sea20_currency": "USD",
+        "sea40": sea40,
+        "sea40_currency": "USD",
+        "company": "CO",
+        "start_point": "Alpha",
+        "end_point": "Beta",
+        "dropp_off_point": None,
+        "effective_from": datetime.date(2024, 1, 1),
+        "effective_to": datetime.date(2025, 12, 31),
+        "comment": None,
+        "timetable": None,
+        "is_through": 1,
+        "conversation_percents": 0,
+    }
+    return create_route(containers, companies, points, {}, row, _sea_route_fields(), RouteType.SEA)
+
+
+def test_create_route_empty_string_prices_do_not_create_price_models():
+    route = _create_sea_route("", 1000)
+
+    assert len(route.prices) == 1
+    assert route.prices[0].value == 1000.0
+    assert route.prices[0].container.size == 40
+
+
+def test_create_route_all_empty_string_prices_raise_no_price():
+    with pytest.raises(NoPriceInRouteException):
+        _create_sea_route("", " ")
+
+
+def test_create_route_keeps_explicit_zero_leg_price():
+    route = _create_sea_route(0, None)
+
+    assert len(route.prices) == 2
+    assert all(price.value == 0 for price in route.prices)
+
+
+def test_create_route_service_missing_service_returns_none():
+    route = RouteFactory()
+    row = {"docs_price": 100, "docs_currency": "USD"}
+
+    service_price = create_route_service(route, {}, None, "docs", row, _fields_config())
+
+    assert service_price is None
