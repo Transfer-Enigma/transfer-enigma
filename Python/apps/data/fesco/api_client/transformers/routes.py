@@ -40,7 +40,8 @@ def transform_service(service: dict) -> ServiceItem | None:
         description=service["ServiceName"],
         hint=service.get("ServiceComment") or None,
         checked=service.get("checked", False),
-        mandatory=service.get("Default", False) and service.get("InclMainServicePrice", False),
+        mandatory=service.get("Default", False) and not service.get("InclMainServicePrice", False),
+        included=bool(service.get("InclMainServicePrice", False)),
         currency=service["ContPrice"][0]["Currency"] if service.get("ContPrice") else None,
         price=(
             service["ContPrice"][0]["Price"] * service["ContPrice"][0]["Quantity"]
@@ -72,10 +73,10 @@ def transform_route(route: dict) -> RouteResult:
             container_transfer_terms=route["BeginCond"] + route["FinishCond"] if seg_type == "sea" else None,
             container_owner="COC",
             prices=[PriceItem(
-                value=cont_data.get("Price", 0),
+                value=cont_data["Price"],
                 currency=_check_currency(cont_data.get("Currency", "USD")),
                 container=container_descriptor,
-            )],
+            )] if cont_data.get("Price") is not None else [],
         )
         segments.append(seg)
 

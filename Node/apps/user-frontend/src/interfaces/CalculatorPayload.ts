@@ -11,6 +11,11 @@ export interface ICalculatorReadyToSendPayload {
     currency: string;
     headTruck?: boolean;
     tailTruck?: boolean;
+    viaAlternativePorts?: boolean;
+    cargoCodes?: string[];
+    sanctionsMode?: string;
+    containerRental?: boolean;
+    rentalUsageDays?: number | null;
 }
 
 export interface ICalculatorPayload {
@@ -21,6 +26,11 @@ export interface ICalculatorPayload {
     containerWeight?: number;
     headTruck?: boolean;
     tailTruck?: boolean;
+    viaAlternativePorts?: boolean;
+    cargoCodes?: string[];
+    sanctionsMode?: string;
+    containerRental?: boolean;
+    rentalUsageDays?: number | null;
 }
 
 export interface ICalculatorPayloadWithCurrency extends ICalculatorPayload {
