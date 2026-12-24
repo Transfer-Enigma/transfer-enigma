@@ -50,6 +50,15 @@ def test_parse_profit_command():
     assert updates == {"sea": (100.0, "USD"), "rail": (50.0, "RUB")}
 
 
+def test_parse_option_phrases():
+    parsed = parse_message("до двери, через альтернативные порты, аренда soc 15 дней", TODAY)
+
+    assert parsed.door_delivery is True
+    assert parsed.via_alternative_ports is True
+    assert parsed.container_rental is True
+    assert parsed.rental_usage_days == 15
+
+
 def test_missing_fields_and_summary():
     dialog = BotDialog()
 

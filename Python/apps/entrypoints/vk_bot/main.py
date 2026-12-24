@@ -48,12 +48,14 @@ MAX_CANDIDATES_SHOWN = 7
 
 HELP_TEXT = (
     "Калькулятор маршрутов.\n"
-    "Напишите одной строкой, например: откуда Владивосток куда Москва контейнер 20DC "
-    "вес 20т дата 2026-12-20 коды 8504\n"
+    "Напишите одной строкой, например: откуда Владивосток куда Москва "
+    "контейнер 20DC вес 20т дата 2026-12-20 коды 8504\n"
     "Или отвечайте на вопросы по шагам: город отправления, город назначения, "
     "контейнер (20DC/40DC/40HC), вес в тоннах, дата (или «пропустить»).\n"
-    "Команды: /profit sea=100usd rail=50rub drop=20usd truck=30rub — прибыль для письма по статьям; "
-    "/start — сначала; /help — справка."
+    "Опции словами в сообщении: «до двери», «через альтернативные порты», "
+    "«аренда soc» и срок аренды, например «аренда 15 дней».\n"
+    "Команды: /profit sea=100usd rail=50rub drop=20usd truck=30rub — прибыль "
+    "для письма по статьям; /start — сначала; /help — справка."
 )
 
 
@@ -305,6 +307,10 @@ async def _run_calculation(dialog: BotDialog) -> list[RouteResult]:
         containerType=dialog.container_type or "20DC",
         cargoCodes=dialog.cargo_codes,
         sanctionsMode="by_code",
+        tailTruck=dialog.door_delivery,
+        viaAlternativePorts=dialog.via_alternative_ports,
+        containerRental=dialog.container_rental,
+        rentalUsageDays=dialog.rental_usage_days,
     )
     routes, _errors = await calculate_routes(request)
     return routes
@@ -351,6 +357,14 @@ def _apply_scalar_fields(dialog: BotDialog, parsed) -> None:
         dialog.dispatch_date = (datetime.date.today() + datetime.timedelta(days=1)).isoformat()
     if parsed.cargo_codes is not None:
         dialog.cargo_codes = parsed.cargo_codes
+    if parsed.door_delivery is not None:
+        dialog.door_delivery = parsed.door_delivery
+    if parsed.via_alternative_ports is not None:
+        dialog.via_alternative_ports = parsed.via_alternative_ports
+    if parsed.container_rental is not None:
+        dialog.container_rental = parsed.container_rental
+    if parsed.rental_usage_days is not None:
+        dialog.rental_usage_days = parsed.rental_usage_days
 
 
 async def _apply_text_fields(dialog: BotDialog, text: str, parsed) -> list[str]:

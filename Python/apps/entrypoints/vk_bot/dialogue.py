@@ -20,6 +20,10 @@ class BotDialog:
     cargo_weight: float | None = None
     dispatch_date: str | None = None
     cargo_codes: list[str] = field(default_factory=list)
+    door_delivery: bool = False
+    via_alternative_ports: bool = False
+    container_rental: bool = False
+    rental_usage_days: int | None = None
     stage: str = "collecting"
     candidates: list[dict] = field(default_factory=list)
 
@@ -35,6 +39,10 @@ class BotDialog:
             "cargo_weight": self.cargo_weight,
             "dispatch_date": self.dispatch_date,
             "cargo_codes": self.cargo_codes,
+            "door_delivery": self.door_delivery,
+            "via_alternative_ports": self.via_alternative_ports,
+            "container_rental": self.container_rental,
+            "rental_usage_days": self.rental_usage_days,
             "stage": self.stage,
             "candidates": self.candidates,
         }
@@ -52,6 +60,10 @@ class BotDialog:
             cargo_weight=data.get("cargo_weight"),
             dispatch_date=data.get("dispatch_date"),
             cargo_codes=list(data.get("cargo_codes") or []),
+            door_delivery=bool(data.get("door_delivery")),
+            via_alternative_ports=bool(data.get("via_alternative_ports")),
+            container_rental=bool(data.get("container_rental")),
+            rental_usage_days=data.get("rental_usage_days"),
             stage=data.get("stage") or "collecting",
             candidates=list(data.get("candidates") or []),
         )
@@ -65,6 +77,10 @@ class ParsedMessage:
     cargo_weight: float | None = None
     dispatch_date: str | None = None
     cargo_codes: list[str] | None = None
+    door_delivery: bool | None = None
+    via_alternative_ports: bool | None = None
+    container_rental: bool | None = None
+    rental_usage_days: int | None = None
     skip_date: bool = False
     selection: list[int] | None = None
     confirmed: bool = False
@@ -124,6 +140,29 @@ def _parse_date(text: str, lowered: str, today: datetime.date) -> tuple[str | No
     return None, "пропустить" in lowered or "skip" in lowered
 
 
+def _parse_options(lowered: str, parsed: ParsedMessage) -> None:
+    if "без двери" in lowered:
+        parsed.door_delivery = False
+    elif "до двери" in lowered or "door" in lowered:
+        parsed.door_delivery = True
+
+    if "без альтернатив" in lowered:
+        parsed.via_alternative_ports = False
+    elif "альтернативн" in lowered:
+        parsed.via_alternative_ports = True
+
+    if "без аренды" in lowered:
+        parsed.container_rental = False
+    elif "аренда" in lowered or "soc" in lowered:
+        parsed.container_rental = True
+
+    rental_days_match = re.search(r"аренд\w*[^0-9]{0,24}(\d+)\s*(?:дн|days?)", lowered) or re.search(
+        r"(\d+)\s*(?:дн|days?)[^0-9]{0,24}аренд", lowered
+    )
+    if rental_days_match:
+        parsed.rental_usage_days = int(rental_days_match.group(1))
+
+
 def _parse_codes(text: str) -> list[str] | None:
     codes_match = re.search(r"(?:коды|tn ved|hs)\s*[:\-]?\s*(.+)$", text, flags=re.IGNORECASE)
     if not codes_match:
@@ -157,6 +196,7 @@ def parse_message(text: str, today: datetime.date) -> ParsedMessage:
     parsed.container_type = _parse_container(lowered)
     parsed.cargo_weight = _parse_weight(lowered)
     parsed.dispatch_date, parsed.skip_date = _parse_date(text, lowered, today)
+    _parse_options(lowered, parsed)
     parsed.cargo_codes = _parse_codes(text)
     return parsed
 
@@ -195,4 +235,11 @@ def summary(dialog: BotDialog) -> str:
     lines.append(f"Вес: {dialog.cargo_weight} т" if dialog.cargo_weight is not None else "Вес: —")
     lines.append(f"Дата: {dialog.dispatch_date or '—'}")
     lines.append(f"Коды груза: {', '.join(dialog.cargo_codes) if dialog.cargo_codes else 'нет'}")
+    if dialog.door_delivery:
+        lines.append("До двери: да")
+    if dialog.via_alternative_ports:
+        lines.append("Через альтернативные порты: да")
+    if dialog.container_rental:
+        days = f", {dialog.rental_usage_days} дн." if dialog.rental_usage_days is not None else ""
+        lines.append(f"Аренда SOC: да{days}")
     return "\n".join(lines)
