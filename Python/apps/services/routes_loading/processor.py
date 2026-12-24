@@ -462,15 +462,19 @@ def _apply_route_defaults(df: DataFrame, route_type: RouteType, fc: UploaderFiel
     match route_type:
         case RouteType.TRUCK:
             price_cols = [fc.truck_20dc_currency, fc.truck_40hc_currency]
+            default_currency = "РУБ"
         case RouteType.SEA:
             price_cols = [fc.sea_20dc_currency, fc.sea_40hc_currency]
+            default_currency = "USD"
         case RouteType.RAIL:
             price_cols = [fc.rail_20dc24t_currency, fc.rail_20dc28t_currency, fc.rail_40hc_currency]
+            default_currency = "РУБ"
         case _:
             price_cols = []
+            default_currency = "РУБ"
 
     for price_col in price_cols:
-        _ensure_column(df, price_col, "РУБ", "РУБ")
+        _ensure_column(df, price_col, default_currency, default_currency)
 
 
 def _normalize_string_columns(df: DataFrame, fc: UploaderFieldsConfig):

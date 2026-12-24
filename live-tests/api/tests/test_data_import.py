@@ -195,7 +195,7 @@ def test_import_dates_and_prices(admin_client: httpx.Client) -> None:
         ]
         detail = admin_client.get(f"/admin/api/db/route-segments/{empty_currency[0]['id']}")
         assert detail.status_code == 200, detail.text
-        assert detail.json()["prices"][0]["currency"] == "РУБ"
+        assert detail.json()["prices"][0]["currency"] == "USD"
         negative = [
             route for route in routes
             if route["start_point_id"] == gamma_id and route["end_point_id"] == alpha_id
