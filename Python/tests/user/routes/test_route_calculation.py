@@ -55,7 +55,7 @@ def _make_request(
     dep_external: list[str] | None = None,
     dest_external: list[str] | None = None,
     weight: float = 20000,
-    container_type: int = 20,
+    container_type: str = "20DC",
     head_truck: bool = False,
     tail_truck: bool = False,
 ) -> CalculateFormRequest:

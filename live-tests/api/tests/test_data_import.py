@@ -146,7 +146,7 @@ def test_import_basic_fixture(admin_client: httpx.Client) -> None:
                 "departureExternalIds": [],
                 "destinationExternalIds": [],
                 "cargoWeight": 10,
-                "containerType": 20,
+                "containerType": "20DC",
                 "headTruck": False,
                 "tailTruck": False,
             },

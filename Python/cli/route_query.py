@@ -20,15 +20,18 @@ def _parse_ids(value: str):
     epilog="""
 Examples:
 
-  # Typical route: Shanghai (ID 7112) -> Moscow (ID 7037), 28t, 40ft
-  python -m cli route-query --departure 7112 --destination 7037 --weight 28 --type 40 --date 2024-01-15
+  # Typical route: Shanghai (ID 7112) -> Moscow (ID 7037), 28t, 40HC
+  python -m cli route-query --departure 7112 --destination 7037 --weight 28 --type 40HC --date 2024-01-15
 
-  # Multiple departure points
-  python -m cli route-query --departure "7112,7113" --destination 7037 --weight 20 --type 20 --date 2024-01-15
+  # Multiple departure points, 20HC container
+  python -m cli route-query --departure "7112,7113" --destination 7037 --weight 20 --type 20HC --date 2024-01-15
+
+  # Reefer container type
+  python -m cli route-query --departure 7112 --destination 7037 --weight 20 --type 45RF --date 2024-01-15
 
   # Demo user query
   python -m cli route-query --departure 7112 --destination 7037 \
-      --weight 28 --type 40 --date 2024-01-15 --demo-uid demo123
+      --weight 28 --type 40DC --date 2024-01-15 --demo-uid demo123
 """,
 )
 @click.option("--date", required=True, help="Dispatch date (YYYY-MM-DD)")
@@ -44,7 +47,10 @@ Examples:
     "--weight", required=True, type=float,
     help="Cargo weight in tons (must fit the container's weight_from..weight_to)",
 )
-@click.option("--type", "container_type", required=True, type=int, help="Container size in feet (20 or 40)")
+@click.option(
+    "--type", "container_type", required=True,
+    help="Container designation (e.g. 20DC, 20HC or 45RF)",
+)
 @click.option("--demo-uid", default=None, help="Demo user UID (uses X-Demo-User-UID header)")
 @click.option("--api-url", default=None, help="API base URL override")
 def route_query(
@@ -54,11 +60,12 @@ def route_query(
     departure_ext_raw: str,
     destination_ext_raw: str,
     weight: float,
-    container_type: int,
+    container_type: str,
     demo_uid: str | None,
     api_url: str | None,
 ):
     """Query route calculator and show results."""
+    container_type = container_type.strip().upper()
     settings = get_cli_settings()
     url = f"{api_url or settings.API_BASE_URL}/v2/routes/calculate"
 
