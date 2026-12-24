@@ -260,7 +260,9 @@ they are never turned into zero. One payment line for the whole
 letter states payment in roubles at the Central Bank rate on the
 invoice date (the rates service date actually used is shown).
 
-Counterparty (company) names
+Profit by article (sea, rail, drop-off, truck; amount and currency)
+applies only to the letter copy: procurement inputs are unchanged and
+no profit line is shown to the client. Counterparty (company) names
 can be hidden without changing totals. Cargo sanctions/guard statuses
 and the below-threshold assumption, when the form has them, are
 carried into the letter. The letter is never sent automatically —

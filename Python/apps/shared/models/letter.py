@@ -49,6 +49,11 @@ class LetterRouteInput(BaseModel):
     services: list[LetterServiceInput] = []
 
 
+class LetterProfitInput(BaseModel):
+    amount: float | None = None
+    currency: str = "USD"
+
+
 class LetterCargoInput(BaseModel):
     sanctions_status: str | None = None
     sanctions_manual: bool = False
@@ -59,6 +64,10 @@ class LetterCargoInput(BaseModel):
 
 class LetterRequest(BaseModel):
     routes: list[LetterRouteInput] = []
+    sea_profit: LetterProfitInput = LetterProfitInput()
+    rail_profit: LetterProfitInput = LetterProfitInput()
+    drop_profit: LetterProfitInput = LetterProfitInput()
+    truck_profit: LetterProfitInput = LetterProfitInput()
     hide_counterparties: bool = False
     invoice_date: datetime.date | None = None
     cargo: LetterCargoInput | None = None

@@ -5,6 +5,7 @@ from services.routes.letter import build_letter
 from shared.models.letter import (
     LetterCargoInput,
     LetterPriceInput,
+    LetterProfitInput,
     LetterRequest,
     LetterRouteInput,
     LetterSegmentInput,
@@ -47,6 +48,8 @@ def _request(hide: bool = False) -> LetterRequest:
     )
     return LetterRequest(
         routes=[route],
+        sea_profit=LetterProfitInput(amount=100.0, currency="USD"),
+        drop_profit=LetterProfitInput(amount=50.0, currency="USD"),
         hide_counterparties=hide,
         cargo=LetterCargoInput(
             sanctions_status="needs_verification",
@@ -57,12 +60,12 @@ def _request(hide: bool = False) -> LetterRequest:
     )
 
 
-def test_letter_totals_in_usd():
+def test_letter_applies_profit_only_to_copy_and_totals_in_usd():
     letter = build_letter(_request(), RATES, RATES_DATE)
 
-    # sea 1000, rail 9000 RUB = 100 USD, drop 500, services 10 + 20 + 100 rental
+    # sea 1000+100 profit, rail 9000 RUB = 100 USD, drop 500+50, services 10 + 20 + 100 rental
     # included 999 excluded, unknown adds nothing
-    assert "1 730.00 USD" in letter
+    assert "1 880.00 USD" in letter
     assert "Оплата в рублях по курсу ЦБ на 2026-12-18" in letter
     assert "Включено в тариф: Включённая услуга" in letter
     assert "Неизвестные суммы" in letter
@@ -70,6 +73,7 @@ def test_letter_totals_in_usd():
     assert "оценка по аналогичному маршруту" in letter
     assert "залог 1 000.00 USD не включён в стоимость" in letter
     assert "Допущение: цена ниже порога 1000.0 USD" in letter
+    assert "прибыл" not in letter.lower()
 
 
 def test_letter_hides_counterparty_names_without_changing_totals():
@@ -81,3 +85,12 @@ def test_letter_hides_counterparty_names_without_changing_totals():
     assert "***" in hidden
     total_pattern = r"(?:Итого по варианту|Известная часть \(расчёт неполный\)):\s*(.*)"
     assert re.search(total_pattern, visible).group(1) == re.search(total_pattern, hidden).group(1)
+
+
+def test_letter_records_unknown_profit_currency_as_unknown():
+    request = _request()
+    request.sea_profit.currency = "GBP"
+    letter = build_letter(request, RATES, RATES_DATE)
+
+    assert "прибыль (GBP)" in letter
+    assert "Известная часть (расчёт неполный)" in letter
