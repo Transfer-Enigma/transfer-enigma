@@ -29,6 +29,7 @@ class ServiceItem(BaseModel):
     checked: bool = False
     mandatory: bool = False
     included: bool = False
+    conversation_percents: float = 0.0
 
 
 class DropItem(BaseModel):

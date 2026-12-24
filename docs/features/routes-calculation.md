@@ -92,7 +92,11 @@ Service price states are distinct and never collapsed into each other:
 At the shared boundary of two weight buckets (20DC at exactly 24t) the
 closing bucket wins, so a bucketed service such as guard is charged
 once; a route priced only for the upper bucket is not returned at
-exactly 24t (product confirmation pending).
+exactly 24t (product confirmation pending). A service carries the
+same `conversation_percents` as its leg, and the frontend applies
+that percentage once in the with-conversion total for charged
+services of any currency, roubles included; leg prices keep the
+existing rule that the percentage applies only to non-rouble prices.
 
 ## Deduplication and expired routes
 

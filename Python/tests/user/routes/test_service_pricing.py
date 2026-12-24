@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import pytest
 from data.fesco.api_client.transformers.routes import transform_service
 from data.internal.aggregators.containers import search_container_ids
+from data.internal.aggregators.transformers.routes import transform_routes
 from services.routes_loading.detail.uploader import create_route, create_route_service
 from shared.exceptions.routes_loading import NoPriceInRouteException
 from shared.orm.route import RouteType
@@ -12,8 +13,10 @@ from ...factories import (
     CompanyFactory,
     ContainerFactory,
     PointFactory,
+    PriceFactory,
     RouteFactory,
     ServiceFactory,
+    ServicePriceFactory,
 )
 
 
@@ -212,6 +215,69 @@ def test_search_container_ids_returns_all_overlapping_candidates():
 def test_search_container_ids_at_boundary_keeps_interior_overlapping_candidate():
     containers = _containers() + [SimpleNamespace(id=4, size=20, weight_from=1, weight_to=30, type="DC")]
     assert search_container_ids(containers, 24, 20) == [1, 4]
+
+
+def test_internal_service_carries_leg_conversation_percents_and_unknown_price():
+    route = RouteFactory()
+    route.id = 1
+    route.company = CompanyFactory()
+    route.start_point = PointFactory()
+    route.end_point = PointFactory()
+    price = PriceFactory(conversation_percents=2.5)
+    container = ContainerFactory()
+    container.id = 1
+    price.container = container
+    route.prices = [price]
+    service_price = ServicePriceFactory(price=None, currency=None)
+    service_price.service = ServiceFactory()
+    route.services = [service_price]
+
+    (result,) = transform_routes([([route], False)])
+
+    (service,) = result.services
+    assert service.price is None
+    assert service.currency is None
+    assert service.conversation_percents == 2.5
+    assert service.included is False
+
+
+def _route_with_prices(prices) -> SimpleNamespace:
+    route = RouteFactory()
+    route.id = 1
+    route.company = CompanyFactory()
+    route.start_point = PointFactory()
+    route.end_point = PointFactory()
+    route.prices = prices
+    service_price = ServicePriceFactory(price=100.0, currency="RUB")
+    service_price.service = ServiceFactory()
+    route.services = [service_price]
+    return route
+
+
+def _price_with_container(container_id: int, conversation_percents: float):
+    container = ContainerFactory()
+    container.id = container_id
+    price = PriceFactory(conversation_percents=conversation_percents, container_id=container_id)
+    price.container = container
+    return price
+
+
+def test_internal_service_without_prices_has_zero_conversation_percents():
+    (result,) = transform_routes([([_route_with_prices([])], False)])
+
+    (service,) = result.services
+    assert service.conversation_percents == 0.0
+
+
+def test_internal_service_conversation_percents_pick_lowest_container_price():
+    prices = [
+        _price_with_container(2, 9.0),
+        _price_with_container(1, 2.5),
+    ]
+    (result,) = transform_routes([([_route_with_prices(prices)], False)])
+
+    (service,) = result.services
+    assert service.conversation_percents == 2.5
 
 
 def test_fesco_service_included_in_main_price_is_not_mandatory():
