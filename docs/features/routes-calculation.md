@@ -79,6 +79,16 @@ general (all containers) or container-specific. Filtering happens after
 the DB query: only general services and services for the requested
 containers survive.
 
+Service price states are distinct and never collapsed into each other:
+
+- an explicit `0` is a real zero price and stays on the route;
+- a missing price or currency stays unknown (`None`) — no value is
+  invented at load time or on the card, and the service is not added
+  to the total (marking totals with unknown services as incomplete
+  is the next PR in the stack);
+- a service included in the main tariff (`included`, from FESCO
+  `InclMainServicePrice`) is shown but never charged again.
+
 ## Deduplication and expired routes
 
 - The same route can be produced many times (price x service combinations);

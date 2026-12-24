@@ -28,6 +28,7 @@ class ServiceItem(BaseModel):
     price: float | None = None
     checked: bool = False
     mandatory: bool = False
+    included: bool = False
 
 
 class DropItem(BaseModel):

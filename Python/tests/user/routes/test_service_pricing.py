@@ -2,6 +2,7 @@ import datetime
 from types import SimpleNamespace
 
 import pytest
+from data.fesco.api_client.transformers.routes import transform_service
 from services.routes_loading.detail.uploader import create_route, create_route_service
 from shared.exceptions.routes_loading import NoPriceInRouteException
 from shared.orm.route import RouteType
@@ -175,3 +176,37 @@ def test_create_route_service_missing_service_returns_none():
     service_price = create_route_service(route, {}, None, "docs", row, _fields_config())
 
     assert service_price is None
+
+
+def test_fesco_service_included_in_main_price_is_not_mandatory():
+    service = {
+        "SegmentUID": "seg1",
+        "ServiceName": "Handling",
+        "ContPrice": [{"Currency": "USD", "Price": 10.0, "Quantity": 1}],
+        "checked": True,
+        "Default": True,
+        "InclMainServicePrice": True,
+    }
+
+    result = transform_service(service)
+
+    assert result is not None
+    assert result.included is True
+    assert result.mandatory is False
+
+
+def test_fesco_service_not_included_keeps_mandatory_default():
+    service = {
+        "SegmentUID": "seg1",
+        "ServiceName": "Handling",
+        "ContPrice": [{"Currency": "USD", "Price": 10.0, "Quantity": 1}],
+        "checked": True,
+        "Default": True,
+        "InclMainServicePrice": False,
+    }
+
+    result = transform_service(service)
+
+    assert result is not None
+    assert result.included is False
+    assert result.mandatory is True
