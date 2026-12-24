@@ -81,7 +81,7 @@ TypeScript + Bootstrap 5.
 | `interfaces/` | shared TypeScript interfaces |
 | `providers/` | `auth.ts` (demo/feature-flag wiring, see below) |
 | `router/`, `styles/` | routing setup; global styles |
-| `public/` | static files incl. `favicon.svg` site icon |
+| `public/` | static files incl. `favicon.svg` site icon, `manifest.webmanifest` and the `sw.js` service worker (registered in production builds only, making the calculator installable as a standalone app) |
 
 ### Pinia timing constraints (critical)
 

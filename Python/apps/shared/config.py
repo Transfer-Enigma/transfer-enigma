@@ -57,6 +57,12 @@ class Settings(BaseSettings):
     # FESCO API
     FESCO_API_KEY: str
 
+    # VK BOT
+    VK_BOT_TOKEN: str = ""
+    VK_BOT_CONFIRMATION_CODE: str = ""
+    VK_BOT_SECRET: str = ""
+    VK_BOT_ALLOWED_USER_IDS: str = ""
+
     # GOOGLE SHEETS (admin data import)
     DEFAULT_GSHEETS_URL: str
     DEFAULT_SEA_ROUTES_WS: str
