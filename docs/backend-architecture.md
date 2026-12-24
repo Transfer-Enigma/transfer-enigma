@@ -9,14 +9,16 @@ modules are imported as top-level `shared.*`, `entrypoints.*`, `services.*`,
 
 ## Entrypoints
 
-Three FastAPI services plus a one-shot initializer. Ports are internal to the
-Docker network (see the infrastructure doc for exposure).
+Four FastAPI services plus a one-shot initializer. Ports are internal to the
+Docker network (see the infrastructure doc for exposure); the VK bot is
+reachable only through the reverse proxy callback route.
 
 | Service | Module | Port | Responsibility |
 |---|---|---|---|
 | auth | `entrypoints.auth.main:app` | 8081 | login, token refresh, logout, current user |
 | user | `entrypoints.user.main:app` | 8080 | route calculator API (routes, points, rates, demo) |
 | admin | `entrypoints.admin.main:app` | 8082 | data management: imports, CRUD, demo guests, cache policies |
+| vk_bot | `entrypoints.vk_bot.main:app` | 8090 | VK Callback API webhook: dialogue-driven calculation, per-user letter profits |
 | initializer | `entrypoints.initializer.main` | one-shot | seeds settings and cache policies, then exits |
 
 Router auto-discovery: any module under an entrypoint's `api/` exposing
@@ -29,6 +31,7 @@ to `entrypoints/admin/api/`.
 | Package | Holds |
 |---|---|
 | `cli/` | CLI debugging tools over the HTTP APIs (see [`features/cli.md`](./features/cli.md)) |
+| `scheduler/` | background jobs in a dedicated process: interval registry (`runner.py`), one-shot CLI (`run_job.py`), jobs under `scheduler/jobs/`; every run is recorded in `job_logs` |
 | `entrypoints/auth/` | auth service only; no business logic |
 | `entrypoints/user/api/v2/`, `api/v3/` | versioned calculator endpoints; v3 adds SSE route streaming and folded points |
 | `entrypoints/user/dependencies/` | `auth.py` (JWT), `auth_context.py` (JWT + demo header) |

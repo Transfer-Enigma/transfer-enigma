@@ -54,6 +54,7 @@ Rules:
 | `DataImport` | import routes from Google Sheets / XLSX: see [`features/admin/data-import.md`](./features/admin/data-import.md) |
 | `DemoGuests` | CRUD for demo guests (UID + profit overrides) |
 | `PointSynonyms` | CRUD for point synonym rules: see [`features/point-synonyms.md`](./features/point-synonyms.md) |
+| `ReferenceTables` | CRUD for calculation reference data: alternative-port links, cargo sanctions/guards/code mappings and SOC rental rates (see [`features/routes-calculation.md`](./features/routes-calculation.md)) |
 | `Settings` | settings CRUD |
 | `CachePolicies` | cache policy management: see [`features/caching.md`](./features/caching.md) |
 
@@ -81,7 +82,7 @@ TypeScript + Bootstrap 5.
 | `interfaces/` | shared TypeScript interfaces |
 | `providers/` | `auth.ts` (demo/feature-flag wiring, see below) |
 | `router/`, `styles/` | routing setup; global styles |
-| `public/` | static files incl. `favicon.svg` site icon |
+| `public/` | static files incl. `favicon.svg` site icon, `manifest.webmanifest` and the `sw.js` service worker (registered in production builds only, making the calculator installable as a standalone app) |
 
 ### Pinia timing constraints (critical)
 
