@@ -75,15 +75,11 @@ without a price for the requested container still returns, with an
 empty price list on the segment — the UI marks it as having no base
 price instead of hiding it.
 
-For a `40DC` request both DC and HC containers are candidates, so an
-HC-only route still matches after a 40DC container enters the catalog
-(and its HC guard service and drop-off stay matched). Per segment,
-exact-type prices win when present; when only HC prices exist the
-segment is marked `container_substituted` so the card (and the letter)
-can show the requested and actual types separately. The substitution
-label is only set for this `40DC` to HC fallback. FESCO fetches each
-container type separately, so duplicate offers for the same segments
-are collapsed there, keeping the copy with the most exact-type legs.
+For a `40DC` request with no direct DC candidate, HC containers are
+used as a fallback. When a route carries both exact-type and fallback
+prices, only the exact-type prices are kept; when only fallback prices
+exist, the segment is marked `container_substituted` so the card (and
+the letter) can show the requested and actual types separately.
 
 ## Services
 
@@ -96,20 +92,14 @@ Service price states are distinct and never collapsed into each other:
 
 - an explicit `0` is a real zero price and stays on the route;
 - a missing price or currency stays unknown (`None`) — no value is
-  invented at load time or on the card, and the service is not added
-  to the total (marking totals with unknown services as incomplete
-  is the next PR in the stack);
+  invented at load time, on the card, or in the total;
 - a service included in the main tariff (`included`, from FESCO
   `InclMainServicePrice`) is shown but never charged again.
 
 At the shared boundary of two weight buckets (20DC at exactly 24t) the
 closing bucket wins, so a bucketed service such as guard is charged
-once; a route priced only for the upper bucket is not returned at
-exactly 24t (product confirmation pending). A service carries the
-same `conversation_percents` as its leg, and the frontend applies
-that percentage once in the with-conversion total for charged
-services of any currency, roubles included; leg prices keep the
-existing rule that the percentage applies only to non-rouble prices.
+once. A service in roubles carries the same `conversation_percents` as
+its leg.
 
 ### Service analogues
 
@@ -208,6 +198,36 @@ missing) and save the selected routes as PDF through the print
 stylesheet (unselected routes and unchecked services are omitted,
 service details are expanded). Demo mode shows neither button, as
 before.
+
+## Cargo codes (TN VED)
+
+The form accepts one or more cargo codes (digits, leading zeros
+preserved; spaces and dots are stripped) plus a sanctions mode
+(`by_code`, `sanctioned`, `not_sanctioned`, `all`).
+
+Reference data lives in three tables maintained through the admin
+CRUD: `cargo_sanctions` (code prefix, sanctioned flag, optional price
+threshold above which the restriction applies), `cargo_guards` (code
+prefix, guard required flag) and `cargo_code_mappings` (code prefix to
+display name). Matching is by longest code prefix.
+
+Sanctions status: `by_code` resolves each code against the table — a
+plain sanctioned match wins; a sanctioned match that only restricts
+prices above a threshold yields `needs_verification` with the
+assumption that the price is below the threshold; explicit
+not-sanctioned matches yield `not_sanctioned`; no match is never
+clearance, it is `needs_verification`. The manual modes
+(`sanctioned`/`not_sanctioned`) set the status directly and are
+labelled manual; `all` skips the check.
+
+Guard status: any code requiring guard (and none explicitly not
+requiring it) makes guard `required` — the guard service is then
+auto-checked on every route with a rail leg, at that route's own
+guard price (an unknown guard price keeps the route incomplete).
+Disagreeing codes, or no guard data at all, yield
+`needs_clarification` and nothing is auto-added. `GET /v2/cargo/check`
+returns the same computation for the form display without calculating
+routes.
 
 ## Feature flags
 
