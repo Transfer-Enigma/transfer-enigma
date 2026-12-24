@@ -1,64 +1,86 @@
+import logo from "@/resources/images/transfer-enigma-mark.svg";
 import menuIcon from "@/resources/images/menu-icon.svg";
 import closeIcon from "@/resources/images/close-icon.svg";
 import "rsuite/Button/styles/index.css";
-import "rsuite/Col/styles/index.css";
-import "rsuite/Row/styles/index.css";
 import "@/resources/scss/sidebar_style.scss";
 import { ROUTES } from "@/constants";
 import { logout, getUserName, isAuth } from "@/services/Auth";
-import { useEffect, useState, FormEvent } from "react";
+import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import { NavLink } from "react-router-dom";
-import { Col, Row } from "rsuite";
-
 
 export default function Sidebar() {
     const [ currentUser, setCurrentUser ] = useState(getUserName);
     const [ show, setShow ] = useState(false);
 
     useEffect(() => {
-        if (isAuth())
-            setCurrentUser(getUserName());
+        if (isAuth()) setCurrentUser(getUserName());
     }, []);
 
-    const handleSubmit = async (e: FormEvent) => {
-        e.preventDefault();
+    const handleLogout = async (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
         await logout();
         setCurrentUser(null);
     };
 
+    const closeMenu = () => setShow(false);
+    const navClass = ({ isActive }: { isActive: boolean }) => isActive ? "nav-btn active" : "nav-btn";
 
     return (
-        <div className={ show ? "sidebar show" : "sidebar" }>
-            <div id="navToggler" onClick={ () => setShow(!show) }>
-                <img src={ show ? closeIcon : menuIcon } width="30" alt="Toggle Sidebar" />
-            </div>
+        <>
+            <button
+                id="navToggler"
+                type="button"
+                aria-label={ show ? "Закрыть меню" : "Открыть меню" }
+                aria-expanded={ show }
+                onClick={ () => setShow(!show) }
+            >
+                <img src={ show ? closeIcon : menuIcon } width="22" height="22" alt="" />
+            </button>
+            {show && <button className="sidebar-backdrop" type="button" aria-label="Закрыть меню" onClick={ closeMenu } />}
+            <aside className={ show ? "sidebar show" : "sidebar" }>
+                <NavLink to={ ROUTES.DASHBOARD } className="admin-brand" onClick={ closeMenu }>
+                    <img src={ logo } alt="" className="admin-brand__mark" />
+                    <span className="admin-brand__copy">
+                        <strong>Transfer Enigma</strong>
+                        <small>Панель управления</small>
+                    </span>
+                </NavLink>
 
-            <div className="mobile-space"></div>
+                <div className="sidebar-section-label">Рабочее пространство</div>
+                <nav className="nav-block" aria-label="Основная навигация">
+                    <NavLink to={ ROUTES.DASHBOARD } className={ navClass } onClick={ closeMenu }>Обзор</NavLink>
+                    <NavLink to={ ROUTES.DATA_IMPORT } className={ navClass } onClick={ closeMenu }>Загрузка данных</NavLink>
+                    <NavLink to={ ROUTES.DEMO_GUESTS } className={ navClass } onClick={ closeMenu }>Демо-доступ</NavLink>
+                    <NavLink to={ ROUTES.SYNONYMS } className={ navClass } onClick={ closeMenu }>Синонимы точек</NavLink>
+                    <NavLink to={ ROUTES.REFERENCE_TABLES } className={ navClass } onClick={ closeMenu }>Справочники расчёта</NavLink>
+                    <NavLink to={ ROUTES.SETTINGS } className={ navClass } onClick={ closeMenu }>Настройки</NavLink>
+                    <NavLink to={ ROUTES.CACHE } className={ navClass } onClick={ closeMenu }>Кэш и источники</NavLink>
+                </nav>
 
-            <div className="nav-block">
-                <NavLink to={ ROUTES.DASHBOARD } className="nav-btn">Панель инструментов</NavLink>
-                <div className="nav-btn disabled">Управление маршрутами</div>
-                <div className="nav-btn disabled">Управление точками</div>
-                <NavLink to={ ROUTES.DATA_IMPORT } className="nav-btn">Загрузка данных</NavLink>
-                <NavLink to={ ROUTES.DEMO_GUESTS } className="nav-btn">Демо-ссылки</NavLink>
-                <NavLink to={ ROUTES.SYNONYMS } className="nav-btn">Синонимы точек</NavLink>
-                <NavLink to={ ROUTES.SETTINGS } className="nav-btn">Настройки</NavLink>
-                <NavLink to={ ROUTES.CACHE } className="nav-btn">Кэш</NavLink>
-            </div>
-
-            <div>
-                <Row className="authentication-block">
-                    <Col><div className="nav-btn">{ currentUser }</div></Col>
-                    <Col><button onClick={ handleSubmit } className="nav-btn">Выйти</button></Col>
-                </Row>
-
-                <div className="back_to_site-wrapper">
-                    <button onClick={ () => {
-                        history.pushState([], "", ROUTES.MAIN_SITE);
-                        location.reload();
-                    } } className="nav-btn">Вернуться на сайт</button>
+                <div className="sidebar-footer">
+                    <div className="sidebar-user">
+                        <span className="sidebar-user__avatar">{(currentUser || "A").slice(0, 1).toUpperCase()}</span>
+                        <span className="sidebar-user__details">
+                            <strong>{currentUser || "Администратор"}</strong>
+                            <small>Управление системой</small>
+                        </span>
+                    </div>
+                    <form onSubmit={ handleLogout }>
+                        <button type="submit" className="nav-btn nav-btn--logout">Выйти из аккаунта</button>
+                    </form>
+                    <button
+                        type="button"
+                        className="nav-btn nav-btn--site"
+                        onClick={ () => {
+                            history.pushState([], "", ROUTES.MAIN_SITE);
+                            location.reload();
+                        } }
+                    >
+                        Вернуться на сайт
+                    </button>
                 </div>
-            </div>
-        </div>
+            </aside>
+        </>
     );
 }
