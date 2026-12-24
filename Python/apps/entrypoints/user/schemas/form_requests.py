@@ -26,6 +26,8 @@ class CalculateFormRequest(BaseModel):
     viaAlternativePorts: bool = False
     cargoCodes: list[str] = Field(default_factory=list)
     sanctionsMode: SanctionsMode = "by_code"
+    containerRental: bool = False
+    rentalUsageDays: int | None = Field(default=None, ge=0)
 
     @field_validator("containerType", mode="before")
     @classmethod
