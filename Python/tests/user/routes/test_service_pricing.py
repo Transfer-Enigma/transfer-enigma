@@ -7,6 +7,7 @@ from data.internal.aggregators.containers import search_container_ids
 from data.internal.aggregators.transformers.routes import transform_routes
 from services.routes_loading.detail.uploader import create_route, create_route_service
 from shared.exceptions.routes_loading import NoPriceInRouteException
+from shared.orm.container import ContainerType
 from shared.orm.route import RouteType
 
 from ...factories import (
@@ -103,6 +104,8 @@ def _sea_route_fields() -> SimpleNamespace:
         container_condition="cc",
         sea_20dc="sea20",
         sea_20dc_currency="sea20_currency",
+        sea_40dc="sea40dc",
+        sea_40dc_currency="sea40dc_currency",
         sea_40hc="sea40",
         sea_40hc_currency="sea40_currency",
         company="company",
@@ -122,9 +125,10 @@ def _sea_route_fields() -> SimpleNamespace:
 
 def _create_sea_route(sea20, sea40):
     containers = {
-        (20, 0, 24): ContainerFactory(size=20, weight_from=0, weight_to=24),
-        (20, 24, 28): ContainerFactory(size=20, weight_from=24, weight_to=28),
-        (40, 0, 28): ContainerFactory(size=40, weight_from=0, weight_to=28),
+        (20, "DC", 0, 24): ContainerFactory(size=20, weight_from=0, weight_to=24),
+        (20, "DC", 24, 28): ContainerFactory(size=20, weight_from=24, weight_to=28),
+        (40, "DC", 0, 28): ContainerFactory(size=40, weight_from=0, weight_to=28, type=ContainerType.DC),
+        (40, "HC", 0, 28): ContainerFactory(size=40, weight_from=0, weight_to=28, type=ContainerType.HC),
     }
     companies = {"CO": CompanyFactory(name="CO")}
     points = {

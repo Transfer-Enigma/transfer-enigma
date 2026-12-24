@@ -1,7 +1,9 @@
 import datetime
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import patch
 
+import pandas as pd
 import pytest
 from data.fesco.api_client.containers import search_container_ids as fesco_search
 from data.internal import aggregators
@@ -9,9 +11,13 @@ from data.internal.aggregators.containers import search_container_ids as interna
 from entrypoints.user.schemas.form_requests import CalculateFormRequest
 from pydantic import ValidationError
 from services.routes.calculation import _get_routes, prefer_requested_container_prices
+from services.routes_loading.detail.uploader import create_route
+from services.routes_loading.processor import process_routes_df
 from shared.database import Database
+from shared.exceptions.routes_loading import LoadingErrorException
 from shared.models.route_entities import ContainerItem, PriceItem, RouteResult, RouteSegment
-from shared.orm.container import ContainerType
+from shared.models.upoader_fields_config import DEFAULT_UPLOADER_FIELDS_CONFIG, UploaderFieldsConfig
+from shared.orm.container import ContainerModel, ContainerType
 from shared.orm.route import ContainerOwner, RouteType
 
 from ...factories import (
@@ -154,6 +160,130 @@ def test_prefer_requested_deduplicates_fesco_dc_hc_pair():
     assert dc_route.segments[0].container_substituted is False
 
 
+def _fields_config() -> SimpleNamespace:
+    return SimpleNamespace(
+        container_transfer_terms="ctt",
+        container_shipment_terms="cst",
+        container_condition="cc",
+        company="company",
+        start_point="start",
+        end_point="end",
+        dropp_off_point="dropp",
+        effective_from="from",
+        effective_to="to",
+        comment="comment",
+        timetable="timetable",
+        is_through="through",
+        conversation_percents="conv",
+        sea_20dc="sea20",
+        sea_20dc_currency="sea20cur",
+        sea_40dc="sea40dc",
+        sea_40dc_currency="sea40dccur",
+        sea_40hc="sea40hc",
+        sea_40hc_currency="sea40hccur",
+        rail_20dc24t="rail24",
+        rail_20dc24t_currency="rail24cur",
+        rail_20dc28t="rail28",
+        rail_20dc28t_currency="rail28cur",
+        rail_40dc="rail40dc",
+        rail_40dc_currency="rail40dccur",
+        rail_40hc="rail40hc",
+        rail_40hc_currency="rail40hccur",
+        truck_20dc="truck20",
+        truck_20dc_currency="truck20cur",
+        truck_40dc="truck40dc",
+        truck_40dc_currency="truck40dccur",
+        truck_40hc="truck40hc",
+        truck_40hc_currency="truck40hccur",
+        services=set(),
+        services_with_container={},
+    )
+
+
+def _container(size: int, type_: ContainerType, name: str) -> ContainerModel:
+    container = ContainerFactory(size=size, type=type_, name=name)
+    container.id = hash(name) % 10000
+    return container
+
+
+def test_create_route_loads_40dc_price():
+    containers = {
+        (20, "DC", 0, 24): _container(20, ContainerType.DC, "20DC≤24t"),
+        (20, "DC", 24, 28): _container(20, ContainerType.DC, "20DC 24-28t"),
+        (40, "DC", 0, 28): _container(40, ContainerType.DC, "40DC≤28t"),
+        (40, "HC", 0, 28): _container(40, ContainerType.HC, "40HC≤28t"),
+    }
+    start_point = PointFactory(city="Alpha")
+    end_point = PointFactory(city="Beta")
+    companies = {"CO": CompanyFactory(name="CO")}
+    points = {"alpha": start_point, "beta": end_point}
+    row = {
+        "ctt": "FIFO",
+        "cst": "FOB",
+        "cc": "COC",
+        "company": "CO",
+        "start": "Alpha",
+        "end": "Beta",
+        "dropp": None,
+        "from": datetime.date(2024, 1, 1),
+        "to": datetime.date(2024, 12, 31),
+        "comment": None,
+        "timetable": None,
+        "through": 1,
+        "conv": 0,
+        "sea20": 100,
+        "sea20cur": "usd",
+        "sea40dc": 150,
+        "sea40dccur": "usd",
+        "sea40hc": 180,
+        "sea40hccur": "usd",
+    }
+
+    route = create_route(containers, companies, points, {}, row, _fields_config(), RouteType.SEA)
+
+    dc40 = [p for p in route.prices if p.container.type is ContainerType.DC and p.container.size == 40]
+    assert len(dc40) == 1
+    assert dc40[0].value == 150
+    assert dc40[0].currency == "USD"
+
+
+def test_create_route_missing_40dc_container_raises_loading_error():
+    containers = {
+        (20, "DC", 0, 24): _container(20, ContainerType.DC, "20DC≤24t"),
+        (20, "DC", 24, 28): _container(20, ContainerType.DC, "20DC 24-28t"),
+        (40, "HC", 0, 28): _container(40, ContainerType.HC, "40HC≤28t"),
+    }
+    companies = {"CO": CompanyFactory(name="CO")}
+    points = {
+        "alpha": PointFactory(city="Alpha"),
+        "beta": PointFactory(city="Beta"),
+    }
+    row = {
+        "ctt": "FIFO",
+        "cst": "FOB",
+        "cc": "COC",
+        "company": "CO",
+        "start": "Alpha",
+        "end": "Beta",
+        "dropp": None,
+        "from": datetime.date(2024, 1, 1),
+        "to": datetime.date(2024, 12, 31),
+        "comment": None,
+        "timetable": None,
+        "through": 1,
+        "conv": 0,
+        "sea20": 100,
+        "sea20cur": "usd",
+        "sea40dc": 150,
+        "sea40dccur": "usd",
+        "sea40hc": 180,
+        "sea40hccur": "usd",
+    }
+
+    with pytest.raises(LoadingErrorException):
+        create_route(containers, companies, points, {}, row, _fields_config(), RouteType.SEA)
+
+
 @pytest.mark.asyncio
 async def test_40dc_request_returns_hc_only_route_with_guard_and_drop(sqlite_db: Database):
     async with sqlite_db.session_context() as session:
@@ -230,3 +360,120 @@ async def test_40dc_request_returns_hc_only_route_with_guard_and_drop(sqlite_db:
     assert [service.name for service in route.services] == ["guard40"]
     assert route.drop is not None
     assert route.drop.price == 50.0
+
+
+def _fc_with_40dc() -> UploaderFieldsConfig:
+    return UploaderFieldsConfig.model_validate({
+        **DEFAULT_UPLOADER_FIELDS_CONFIG,
+        "sea_40dc": "SEA40DC",
+        "sea_40dc_currency": "SEA40DCCUR",
+        "rail_40dc": "RAIL40DC",
+        "rail_40dc_currency": "RAIL40DCCUR",
+        "truck_40dc": "TRUCK40DC",
+        "truck_40dc_currency": "TRUCK40DCCUR",
+    })
+
+
+def _route_df(fc: UploaderFieldsConfig, route_type: RouteType, extra: dict) -> pd.DataFrame:
+    base: dict[str, Any] = {
+        fc.start_point: ["Alpha"],
+        fc.end_point: ["Beta"],
+        fc.company: ["CO"],
+        fc.effective_from: ["2030-01-01"],
+        fc.effective_to: ["2030-12-31"],
+    }
+    if route_type is RouteType.SEA:
+        base.update({fc.sea_20dc: [1000.0], fc.sea_40hc: [2000.0]})
+    elif route_type is RouteType.RAIL:
+        base.update({
+            fc.rail_20dc24t: [1000.0],
+            fc.rail_20dc28t: [1100.0],
+            fc.rail_40hc: [2000.0],
+        })
+    else:
+        base.update({fc.truck_20dc: [1000.0], fc.truck_40hc: [2000.0]})
+    base.update(extra)
+    return pd.DataFrame(base)
+
+
+def test_process_routes_df_without_40dc_columns_defaults_sea_currency_to_usd():
+    fc = _fc_with_40dc()
+    warnings: list = []
+
+    out = process_routes_df(_route_df(fc, RouteType.SEA, {}), RouteType.SEA, warnings, fc)
+
+    assert not any(
+        warning[0] == "InvalidCellValues"
+        and any(column in (fc.sea_40dc, fc.sea_40dc_currency) for _row, column in warning[1])
+        for warning in warnings
+    )
+    assert out[fc.sea_20dc_currency].iloc[0] == "USD"
+    assert out[fc.sea_40dc_currency].iloc[0] == "USD"
+    assert out[fc.sea_40hc_currency].iloc[0] == "USD"
+
+
+def test_process_routes_df_without_40dc_columns_defaults_rail_currency_to_rub():
+    fc = _fc_with_40dc()
+    warnings: list = []
+
+    out = process_routes_df(_route_df(fc, RouteType.RAIL, {}), RouteType.RAIL, warnings, fc)
+
+    assert out[fc.rail_40dc_currency].iloc[0] == "РУБ"
+
+
+def test_process_routes_df_warns_on_invalid_40dc_cells():
+    fc = _fc_with_40dc()
+    warnings: list = []
+
+    process_routes_df(
+        _route_df(fc, RouteType.SEA, {fc.sea_40dc: ["abc"], fc.sea_40dc_currency: ["123"]}),
+        RouteType.SEA,
+        warnings,
+        fc,
+    )
+
+    assert ("InvalidCellValues", ((0, fc.sea_40dc),), "SEA") in warnings
+    assert ("InvalidCellValues", ((0, fc.sea_40dc_currency),), "SEA") in warnings
+
+
+@pytest.mark.parametrize(
+    ("route_type", "price_attr", "currency_attr"),
+    [
+        (RouteType.RAIL, "rail_40dc", "rail_40dc_currency"),
+        (RouteType.TRUCK, "truck_40dc", "truck_40dc_currency"),
+    ],
+)
+def test_process_routes_df_warns_on_invalid_40dc_cells_other_legs(route_type, price_attr, currency_attr):
+    fc = _fc_with_40dc()
+    price_col = getattr(fc, price_attr)
+    currency_col = getattr(fc, currency_attr)
+    warnings: list = []
+
+    process_routes_df(
+        _route_df(fc, route_type, {price_col: ["abc"], currency_col: ["123"]}),
+        route_type,
+        warnings,
+        fc,
+    )
+
+    assert ("InvalidCellValues", ((0, price_col),), route_type.value) in warnings
+    assert ("InvalidCellValues", ((0, currency_col),), route_type.value) in warnings
+
+
+def test_process_routes_df_accepts_valid_40dc_cells():
+    fc = _fc_with_40dc()
+    warnings: list = []
+
+    out = process_routes_df(
+        _route_df(fc, RouteType.RAIL, {fc.rail_40dc: [1500.0], fc.rail_40dc_currency: ["usd"]}),
+        RouteType.RAIL,
+        warnings,
+        fc,
+    )
+
+    assert float(out[fc.rail_40dc].iloc[0]) == 1500.0
+    assert not any(
+        warning[0] == "InvalidCellValues"
+        and any(column in (fc.rail_40dc, fc.rail_40dc_currency) for _row, column in warning[1])
+        for warning in warnings
+    )
