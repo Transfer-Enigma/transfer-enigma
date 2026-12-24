@@ -247,6 +247,25 @@ daily data). A missing conversion percentage falls back to the agreed
 (including 0%) is kept. No matching rate leaves an unknown rental
 charge, so the route stays incomplete.
 
+## Client letter
+
+Selected routes (the КП selection) can be turned into one editable
+client letter through `POST /v2/routes/letter`. The backend renders,
+per option: the route chain, each leg and the drop-off in original
+currencies with conversion notes, checked services (estimates and
+rental deposits labelled, tariff-included services listed separately
+and never charged), terms and schedule, and the option total in USD.
+Unknown amounts are named and keep the total explicitly incomplete —
+they are never turned into zero. One payment line for the whole
+letter states payment in roubles at the Central Bank rate on the
+invoice date (the rates service date actually used is shown).
+
+Counterparty (company) names
+can be hidden without changing totals. Cargo sanctions/guard statuses
+and the below-threshold assumption, when the form has them, are
+carried into the letter. The letter is never sent automatically —
+the user copies the returned text.
+
 ## Feature flags
 
 DB-backed settings in group `feature-flag`, read in `find_all_paths()` via
