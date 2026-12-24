@@ -67,10 +67,19 @@ drop need not cover the whole validity of the routes).
 
 ## Container filtering
 
-The user picks a size (20/40 ft) and a cargo weight. Containers whose size
-matches and whose weight range contains the weight are candidates (type
-DC/HC does not filter). Prices are looked up per container; a route
-without a price for the requested container is not returned.
+The user picks a container type (`20DC`, `40DC`, `40HC`; legacy size-only
+values `20`/`40` normalize to `20DC`/`40HC`) and a cargo weight.
+Containers whose size and type match and whose weight range contains
+the weight are candidates. Prices are looked up per container; a route
+without a price for the requested container still returns, with an
+empty price list on the segment — the UI marks it as having no base
+price instead of hiding it.
+
+For a `40DC` request with no direct DC candidate, HC containers are
+used as a fallback. When a route carries both exact-type and fallback
+prices, only the exact-type prices are kept; when only fallback prices
+exist, the segment is marked `container_substituted` so the card (and
+the letter) can show the requested and actual types separately.
 
 ## Services
 
@@ -78,6 +87,35 @@ Each route collects extra services (security, insurance, etc.), either
 general (all containers) or container-specific. Filtering happens after
 the DB query: only general services and services for the requested
 containers survive.
+
+Service price states are distinct and never collapsed into each other:
+
+- an explicit `0` is a real zero price and stays on the route;
+- a missing price or currency stays unknown (`None`) — no value is
+  invented at load time, on the card, or in the total;
+- a service included in the main tariff (`included`, from FESCO
+  `InclMainServicePrice`) is shown but never charged again.
+
+At the shared boundary of two weight buckets (20DC at exactly 24t) the
+closing bucket wins, so a bucketed service such as guard is charged
+once. A service in roubles carries the same `conversation_percents` as
+its leg.
+
+### Service analogues
+
+When a service price is unknown, the calculator may fill it from an
+analogous route already in the loaded tables (internal source only,
+never for FESCO). A candidate must match the minimal conditions: the
+same leg (segment type and start/end points — the terminal is part of
+the point), the same service, the same container binding (general or
+the exact container), a validity period containing the dispatch date,
+the same currency when the target currency is known, and the same VAT
+treatment (`vat_included`, `None` included). Among candidates the
+freshest period wins. The filled price joins the total but is marked
+`estimated` with the source segment and a label; it is never persisted
+and never overwrites a confirmed price, so estimates cannot chain.
+Switching the service off removes the estimate from the total, and an
+estimated price keeps the route out of the `complete` group.
 
 ## Deduplication and expired routes
 
@@ -99,6 +137,97 @@ Each route carries: segments (carrier, type, dates, points, prices per
 container, transshipment/loading conditions), a flat services list (name,
 description, price, currency, mandatory, default-selected), the drop-off
 when found, and the expired flag.
+
+## Completeness and ordering
+
+The calculator classifies every route before sorting:
+
+1. `complete` — every segment has a base price and every charged
+   service has a known price and currency;
+2. `incomplete` — the base price is known, but at least one charged
+   service is unknown (switching that service off completes the route);
+3. `no_base_price` — at least one segment has no price for the
+   requested container.
+
+Results sort by that group first and by the with-conversion total
+within each group. The known part of an incomplete total is still
+shown; the card names exactly what is missing. Toggling a service
+recomputes the classification.
+
+## Grouping similar routes
+
+The results list can fold similar options into one card: routes with
+the same segments, leg prices, drop-off, validity, completeness and
+total (differing only in secondary conditions such as services) form a
+group. The first option in the sorted list represents the group; the
+rest sit behind an "Ещё похожие" toggle. Selection state lives on the
+route itself, so collapsing a group never loses a selection.
+Grouping is on by default and can be switched off in the results
+header (persisted in `localStorage`).
+
+## Alternative ports
+
+With `viaAlternativePorts` enabled, internal destinations expand with
+the neighbouring ports linked in the `alternative_ports` table
+(maintained through the admin `/db/alternative-ports` CRUD). An
+alternative port stays a separate point — it is never folded into the
+requested port by synonyms. Routes arriving through one are marked
+`arrived_via_alternative_port` on the arrival segment; the onward
+transfer to the requested port has no price in the tables, so such
+routes are incomplete rather than silently assuming free transfer.
+
+## Door-to-door (tail truck)
+
+With `tailTruck` enabled, each internal destination is calculated
+twice: once direct into the final city and once with a tail TRUCK leg
+into it. The door variant's truck leg can start at any port or station
+with a truck tariff to the final city, so direct arrivals and
+arrivals via a neighbouring port plus trucking (for example Saint
+Petersburg to Moscow) land in one result list and compare by total.
+No truck leg is invented for an arbitrary address: a price exists only
+where a truck tariff to that city exists. With `tailTruck` off,
+behaviour is unchanged (no truck leg). Head truck keeps its previous
+single-variant behaviour.
+
+## Result export
+
+From the results screen, signed-in users can export the shown options
+as CSV (one row per option: route, legs with prices, selected
+services, drop-off, both totals, completeness group and what is
+missing) and save the selected routes as PDF through the print
+stylesheet (unselected routes and unchecked services are omitted,
+service details are expanded). Demo mode shows neither button, as
+before.
+
+## Cargo codes (TN VED)
+
+The form accepts one or more cargo codes (digits, leading zeros
+preserved; spaces and dots are stripped) plus a sanctions mode
+(`by_code`, `sanctioned`, `not_sanctioned`, `all`).
+
+Reference data lives in three tables maintained through the admin
+CRUD: `cargo_sanctions` (code prefix, sanctioned flag, optional price
+threshold above which the restriction applies), `cargo_guards` (code
+prefix, guard required flag) and `cargo_code_mappings` (code prefix to
+display name). Matching is by longest code prefix.
+
+Sanctions status: `by_code` resolves each code against the table — a
+plain sanctioned match wins; a sanctioned match that only restricts
+prices above a threshold yields `needs_verification` with the
+assumption that the price is below the threshold; explicit
+not-sanctioned matches yield `not_sanctioned`; no match is never
+clearance, it is `needs_verification`. The manual modes
+(`sanctioned`/`not_sanctioned`) set the status directly and are
+labelled manual; `all` skips the check.
+
+Guard status: any code requiring guard (and none explicitly not
+requiring it) makes guard `required` — the guard service is then
+auto-checked on every route with a rail leg, at that route's own
+guard price (an unknown guard price keeps the route incomplete).
+Disagreeing codes, or no guard data at all, yield
+`needs_clarification` and nothing is auto-added. `GET /v2/cargo/check`
+returns the same computation for the form display without calculating
+routes.
 
 ## Feature flags
 
