@@ -253,7 +253,9 @@ async def list_containers(
     _: Annotated[None, Depends(request_auth)],
     db: Annotated[Database, Depends(get_database)],
     size: int | None = Query(None, description="Filter by size"),
-    type: str | None = Query(None, description="Filter by type (DC/HC)"),  # noqa: A002
+    type: str | None = Query(  # noqa: A002
+        None, description="Filter by container type suffix (e.g. DC, HC or RF)", pattern=r"^[A-Za-z0-9]{1,6}$"
+    ),
     weight_from: float | None = Query(None, description="Min weight"),
     weight_to: float | None = Query(None, description="Max weight"),
 ):
