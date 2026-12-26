@@ -14,7 +14,7 @@ from shared.exceptions.routes_loading import (
 )
 from shared.models.upoader_fields_config import UploaderFieldsConfig
 from shared.orm.company import CompanyModel
-from shared.orm.container import ContainerModel, ContainerType
+from shared.orm.container import ContainerModel
 from shared.orm.drop import DropModel
 from shared.orm.point import PointModel
 from shared.orm.point_synonym import PointSynonymModel
@@ -33,7 +33,7 @@ from sqlalchemy.orm import joinedload, selectinload
 
 # TODO: move all sqlalchemy operations to 'data'
 
-ContainerRawType = dict[str, str | int | ContainerType]
+ContainerRawType = dict[str, str | int | float]
 ContainerUid = tuple[int, int, int]
 ContainerStore = dict[ContainerUid, ContainerModel]
 
@@ -152,14 +152,10 @@ async def load_containers(db_session, containers: list[ContainerRawType]) -> Con
         existing = models.get(container_complex_id)
         if existing:
             existing.name = container["name"]
-            existing.type = (
-                container["type"]
-                if isinstance(container["type"], ContainerType)
-                else ContainerType(container["type"])
-            )
+            existing.type = str(container["type"]).strip().upper()
             continue
 
-        container["type"] = ContainerType(container["type"])
+        container["type"] = str(container["type"]).strip().upper()
         models[container_complex_id] = await db_session.merge(
             ContainerModel(**container),
             load=True,

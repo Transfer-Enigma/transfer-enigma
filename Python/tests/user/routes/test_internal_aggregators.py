@@ -7,7 +7,6 @@ from data.internal.aggregators.routes import find_all_paths, process_results
 from shared.database import Database
 from shared.models.route_entities import ContainerItem
 from shared.models.setting import SettingItem
-from shared.orm.container import ContainerType
 from shared.orm.route import ContainerOwner, RouteType
 from shared.orm.setting import SettingType
 
@@ -49,7 +48,7 @@ async def _seed_basic_data(session):
     company = CompanyFactory(name="TestRailCo")
     point_a = PointFactory(**_unique_point())
     point_b = PointFactory(**_unique_point())
-    container = ContainerFactory(size=20, weight_from=0, weight_to=28000, name="20DC", type=ContainerType.DC)
+    container = ContainerFactory(size=20, weight_from=0, weight_to=28000, name="20DC", type="DC")
 
     session.add_all([company, point_a, point_b, container])
     await session.flush()
@@ -58,8 +57,8 @@ async def _seed_basic_data(session):
 
 @pytest.mark.asyncio
 async def test_get_containers(sqlite_db: Database):
-    c1 = ContainerFactory(size=20, weight_from=0, weight_to=28000, name="20DC", type=ContainerType.DC)
-    c2 = ContainerFactory(size=40, weight_from=0, weight_to=28000, name="40DC", type=ContainerType.DC)
+    c1 = ContainerFactory(size=20, weight_from=0, weight_to=28000, name="20DC", type="DC")
+    c2 = ContainerFactory(size=40, weight_from=0, weight_to=28000, name="40DC", type="DC")
 
     async with sqlite_db.session_context() as session:
         session.add_all([c1, c2])
@@ -76,10 +75,10 @@ async def test_get_containers(sqlite_db: Database):
 
 def test_search_container_ids_edge():
     containers = [
-        ContainerItem(id=1, size=20, weight_from=0, weight_to=28000, name="20DC", type=ContainerType.DC),
-        ContainerItem(id=2, size=20, weight_from=28001, weight_to=50000, name="20DC", type=ContainerType.DC),
-        ContainerItem(id=3, size=40, weight_from=0, weight_to=28000, name="40DC", type=ContainerType.DC),
-        ContainerItem(id=4, size=40, weight_from=28001, weight_to=50000, name="40DC", type=ContainerType.DC),
+        ContainerItem(id=1, size=20, weight_from=0, weight_to=28000, name="20DC", type="DC"),
+        ContainerItem(id=2, size=20, weight_from=28001, weight_to=50000, name="20DC", type="DC"),
+        ContainerItem(id=3, size=40, weight_from=0, weight_to=28000, name="40DC", type="DC"),
+        ContainerItem(id=4, size=40, weight_from=28001, weight_to=50000, name="40DC", type="DC"),
     ]
 
     assert search_container_ids(containers, weight=0, size=20) == [1]
@@ -93,9 +92,9 @@ def test_search_container_ids_edge():
 
 def test_search_container_ids():
     containers = [
-        ContainerItem(id=1, size=20, weight_from=0, weight_to=28000, name="20DC", type=ContainerType.DC),
-        ContainerItem(id=2, size=20, weight_from=28001, weight_to=50000, name="20DC", type=ContainerType.DC),
-        ContainerItem(id=3, size=40, weight_from=0, weight_to=28000, name="40DC", type=ContainerType.DC),
+        ContainerItem(id=1, size=20, weight_from=0, weight_to=28000, name="20DC", type="DC"),
+        ContainerItem(id=2, size=20, weight_from=28001, weight_to=50000, name="20DC", type="DC"),
+        ContainerItem(id=3, size=40, weight_from=0, weight_to=28000, name="40DC", type="DC"),
     ]
 
     assert search_container_ids(containers, weight=20000, size=20) == [1]
@@ -293,7 +292,7 @@ async def test_find_all_paths_sea_rail_different_company_soc(sqlite_db: Database
         point_a = PointFactory(**_unique_point())
         point_mid = PointFactory(**_unique_point())
         point_b = PointFactory(**_unique_point())
-        container = ContainerFactory(size=20, weight_from=0, weight_to=28000, name="20DC", type=ContainerType.DC)
+        container = ContainerFactory(size=20, weight_from=0, weight_to=28000, name="20DC", type="DC")
         session.add_all([company_a, company_b, point_a, point_mid, point_b, container])
         await session.flush()
 
@@ -937,7 +936,7 @@ async def test_find_all_paths_head_truck_rail_direct(sqlite_db: Database):
         point_door = PointFactory(**_unique_point())
         point_port = PointFactory(**_unique_point())
         point_dest = PointFactory(**_unique_point())
-        container = ContainerFactory(size=20, weight_from=0, weight_to=28000, name="20DC", type=ContainerType.DC)
+        container = ContainerFactory(size=20, weight_from=0, weight_to=28000, name="20DC", type="DC")
         session.add_all([company, truck_company, point_door, point_port, point_dest, container])
         await session.flush()
 
@@ -1007,7 +1006,7 @@ async def test_find_all_paths_head_truck_sea_direct(sqlite_db: Database):
         point_door = PointFactory(**_unique_point())
         point_port = PointFactory(**_unique_point())
         point_dest = PointFactory(**_unique_point())
-        container = ContainerFactory(size=20, weight_from=0, weight_to=28000, name="20DC", type=ContainerType.DC)
+        container = ContainerFactory(size=20, weight_from=0, weight_to=28000, name="20DC", type="DC")
         session.add_all([company, truck_company, point_door, point_port, point_dest, container])
         await session.flush()
 
@@ -1077,7 +1076,7 @@ async def test_find_all_paths_tail_truck_rail_direct(sqlite_db: Database):
         point_origin = PointFactory(**_unique_point())
         point_port = PointFactory(**_unique_point())
         point_door = PointFactory(**_unique_point())
-        container = ContainerFactory(size=20, weight_from=0, weight_to=28000, name="20DC", type=ContainerType.DC)
+        container = ContainerFactory(size=20, weight_from=0, weight_to=28000, name="20DC", type="DC")
         session.add_all([company, truck_company, point_origin, point_port, point_door, container])
         await session.flush()
 
@@ -1147,7 +1146,7 @@ async def test_find_all_paths_tail_truck_sea_direct(sqlite_db: Database):
         point_origin = PointFactory(**_unique_point())
         point_port = PointFactory(**_unique_point())
         point_door = PointFactory(**_unique_point())
-        container = ContainerFactory(size=20, weight_from=0, weight_to=28000, name="20DC", type=ContainerType.DC)
+        container = ContainerFactory(size=20, weight_from=0, weight_to=28000, name="20DC", type="DC")
         session.add_all([company, truck_company, point_origin, point_port, point_door, container])
         await session.flush()
 
@@ -1218,7 +1217,7 @@ async def test_find_all_paths_head_truck_sea_rail(sqlite_db: Database):
         point_sea_start = PointFactory(**_unique_point())
         point_drop = PointFactory(**_unique_point())
         point_dest = PointFactory(**_unique_point())
-        container = ContainerFactory(size=20, weight_from=0, weight_to=28000, name="20DC", type=ContainerType.DC)
+        container = ContainerFactory(size=20, weight_from=0, weight_to=28000, name="20DC", type="DC")
         session.add_all([sea_co, truck_co, point_door, point_sea_start, point_drop, point_dest, container])
         await session.flush()
 
@@ -1307,7 +1306,7 @@ async def test_find_all_paths_tail_truck_sea_rail(sqlite_db: Database):
         point_drop = PointFactory(**_unique_point())
         point_rail_end = PointFactory(**_unique_point())
         point_door = PointFactory(**_unique_point())
-        container = ContainerFactory(size=20, weight_from=0, weight_to=28000, name="20DC", type=ContainerType.DC)
+        container = ContainerFactory(size=20, weight_from=0, weight_to=28000, name="20DC", type="DC")
         session.add_all([sea_co, truck_co, point_origin, point_drop, point_rail_end, point_door, container])
         await session.flush()
 

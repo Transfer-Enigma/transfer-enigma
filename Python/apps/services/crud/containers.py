@@ -6,7 +6,7 @@ from entrypoints.admin.schemas.data_browser import (
     ContainerResponse,
 )
 from services.crud.base import CRUDBase, FilterDef
-from shared.orm.container import ContainerModel, ContainerType
+from shared.orm.container import ContainerModel
 
 
 class CRUDContainer(CRUDBase):
@@ -27,7 +27,7 @@ class CRUDContainer(CRUDBase):
             weight_from=data.weight_from,
             weight_to=data.weight_to,
             name=data.name.strip(),
-            type=ContainerType(data.type),
+            type=str(data.type).strip().upper(),
         )
 
     def _apply_update(self, model: ContainerModel, data: ContainerCreate) -> None:
@@ -35,7 +35,7 @@ class CRUDContainer(CRUDBase):
         model.weight_from = data.weight_from
         model.weight_to = data.weight_to
         model.name = data.name.strip()
-        model.type = ContainerType(data.type)
+        model.type = str(data.type).strip().upper()
 
     def _apply_patch(self, model: ContainerModel, data: ContainerPatch) -> None:
         if data.size is not None:
@@ -47,13 +47,13 @@ class CRUDContainer(CRUDBase):
         if data.name is not None:
             model.name = data.name.strip()
         if data.type is not None:
-            model.type = ContainerType(data.type)
+            model.type = str(data.type).strip().upper()
 
     def _apply_list_filters(self, stmt: Any, **filters: Any) -> Any:
         stmt = super()._apply_list_filters(stmt, **filters)
         type_filter = filters.get("type")
         if type_filter is not None and type_filter != "":
-            stmt = stmt.where(ContainerModel.type == ContainerType(type_filter))
+            stmt = stmt.where(ContainerModel.type == str(type_filter).strip().upper())
         return stmt
 
 

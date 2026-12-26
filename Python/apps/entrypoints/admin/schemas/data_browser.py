@@ -224,7 +224,7 @@ class ContainerResponse(BaseModel):
             weight_from=model.weight_from,
             weight_to=model.weight_to,
             name=model.name,
-            type=model.type.value,
+            type=str(model.type).strip().upper(),
         )
 
 
