@@ -21,6 +21,14 @@ normalize to UPPERCASE, see [`data-import.md`](./data-import.md)).
 Point-synonym rules are CRUD resources too (`/db/point-synonyms`); their
 validation specifics live in [`../point-synonyms.md`](../point-synonyms.md).
 
+Containers (`/db/containers`) carry `size, type, weight_from, weight_to,
+name`. `type` is `DC`/`HC` only: create, patch, and the list filter
+reject anything else with 422. The uid `(size, type, weight_from,
+weight_to)` — without `name` — is unique: a create/update/patch that
+would duplicate it is 409. Deleting a container still referenced by a
+price, a service price, or a drop-off is 409; an unused container
+deletes normally.
+
 ## Architecture
 
 - `api/data_browser.py`: thin route definitions only, delegates to the

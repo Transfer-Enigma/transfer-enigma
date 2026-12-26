@@ -42,6 +42,7 @@ export default function Sidebar() {
                 <NavLink to={ ROUTES.DATA_IMPORT } className="nav-btn">Загрузка данных</NavLink>
                 <NavLink to={ ROUTES.DEMO_GUESTS } className="nav-btn">Демо-ссылки</NavLink>
                 <NavLink to={ ROUTES.SYNONYMS } className="nav-btn">Синонимы точек</NavLink>
+                <NavLink to={ ROUTES.CONTAINERS } className="nav-btn">Контейнеры</NavLink>
                 <NavLink to={ ROUTES.SETTINGS } className="nav-btn">Настройки</NavLink>
                 <NavLink to={ ROUTES.CACHE } className="nav-btn">Кэш</NavLink>
             </div>

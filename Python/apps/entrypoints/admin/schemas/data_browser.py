@@ -1,4 +1,5 @@
 import json
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from shared.models.lang import Lang
@@ -197,7 +198,7 @@ class ContainerCreate(BaseModel):
     weight_from: float
     weight_to: float
     name: str
-    type: str  # noqa: A003  # "DC" or "HC"
+    type: Literal["DC", "HC"]  # noqa: A003
 
 
 class ContainerPatch(BaseModel):
@@ -205,7 +206,7 @@ class ContainerPatch(BaseModel):
     weight_from: float | None = None
     weight_to: float | None = None
     name: str | None = None
-    type: str | None = None  # noqa: A003
+    type: Literal["DC", "HC"] | None = None  # noqa: A003
 
 
 class ContainerResponse(BaseModel):

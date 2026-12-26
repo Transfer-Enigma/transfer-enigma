@@ -9,6 +9,7 @@ from shared.exceptions.routes_loading import (
     InvalidDroppRow,
     InvalidRouteConditionException,
     InvalidRouteTypeException,
+    LoadingErrorException,
     NoPriceInRouteException,
     PointNotFoundException,
 )
@@ -33,8 +34,8 @@ from sqlalchemy.orm import joinedload, selectinload
 
 # TODO: move all sqlalchemy operations to 'data'
 
-ContainerRawType = dict[str, str | int | ContainerType]
-ContainerUid = tuple[int, int, int]
+ContainerRawType = dict[str, str | int | float | ContainerType]
+ContainerUid = tuple[int, str, int, int]
 ContainerStore = dict[ContainerUid, ContainerModel]
 
 CompaniesStore = dict[str, CompanyModel]
@@ -139,6 +140,7 @@ async def load_containers(db_session, containers: list[ContainerRawType]) -> Con
     for container in existing_models:
         models[(
             container.size,
+            container.type.value,
             container.weight_from,
             container.weight_to,
         )] = container
@@ -146,6 +148,7 @@ async def load_containers(db_session, containers: list[ContainerRawType]) -> Con
     for container in containers:
         container_complex_id = (
             container["size"],
+            container["type"],
             container["weight_from"],
             container["weight_to"],
         )
@@ -223,6 +226,25 @@ def _parse_condition(value, enum_cls):
         raise InvalidRouteConditionException(value) from None
 
 
+def _optional_row_value(row, column_name: str):
+    if not column_name or column_name not in row:
+        return None
+    return nan_to_none_mapper(row[column_name])
+
+
+def _cell_currency(row, column_name: str, default: str) -> str:
+    currency = _optional_row_value(row, column_name)
+    return str(currency).strip().upper() if currency else default
+
+
+def _required_container(containers: ContainerStore, container_uid: ContainerUid) -> ContainerModel:
+    # A missing catalog container must surface as a row warning, not a bare KeyError crash.
+    try:
+        return containers[container_uid]
+    except KeyError:
+        raise LoadingErrorException(f"missing container {container_uid}") from None
+
+
 def create_route(  # noqa: C901
     containers: ContainerStore,
     companies: CompaniesStore,
@@ -237,13 +259,14 @@ def create_route(  # noqa: C901
     cst = _parse_condition(row[fc.container_shipment_terms], ContainerShipmentTerms)
     co = _parse_condition(row[fc.container_condition], ContainerOwner)
 
-    sea_prices = None, None
-    rail_prices = None, None, None
-    truck_prices = None, None
+    sea_prices = None, None, None
+    rail_prices = None, None, None, None
+    truck_prices = None, None, None
 
     if route_type is RouteType.SEA:
         sea_prices = tuple(price_filter(nan_to_none_mapper(value)) for value in (
             row[fc.sea_20dc],
+            _optional_row_value(row, fc.sea_40dc),
             row[fc.sea_40hc],
         ))
 
@@ -254,6 +277,7 @@ def create_route(  # noqa: C901
         rail_prices = tuple(price_filter(nan_to_none_mapper(value)) for value in (
             row[fc.rail_20dc24t],
             row[fc.rail_20dc28t],
+            _optional_row_value(row, fc.rail_40dc),
             row[fc.rail_40hc],
         ))
 
@@ -263,6 +287,7 @@ def create_route(  # noqa: C901
     elif route_type is RouteType.TRUCK:
         truck_prices = tuple(price_filter(nan_to_none_mapper(value)) for value in (
             row[fc.truck_20dc],
+            _optional_row_value(row, fc.truck_40dc),
             row[fc.truck_40hc],
         ))
 
@@ -312,31 +337,37 @@ def create_route(  # noqa: C901
 
     if route.type is RouteType.SEA:
         dc20_24t = sea_prices[0]
-        dc20_24t_currency = row[fc.sea_20dc_currency].strip().upper() if pd.notna(row[fc.sea_20dc_currency]) else "USD"
+        dc20_24t_currency = _cell_currency(row, fc.sea_20dc_currency, "USD")
         dc20_28t = dc20_24t
         dc20_28t_currency = dc20_24t_currency
-        hc40 = sea_prices[1]
-        hc40_currency = row[fc.sea_40hc_currency].strip().upper() if pd.notna(row[fc.sea_40hc_currency]) else "USD"
+        dc40 = sea_prices[1]
+        dc40_currency = _cell_currency(row, fc.sea_40dc_currency, "USD")
+        hc40 = sea_prices[2]
+        hc40_currency = _cell_currency(row, fc.sea_40hc_currency, "USD")
     elif route.type is RouteType.RAIL:
         dc20_24t = rail_prices[0]
-        dc20_24t_currency = row[fc.rail_20dc24t_currency].strip().upper() or "РУБ"
+        dc20_24t_currency = _cell_currency(row, fc.rail_20dc24t_currency, "РУБ")
         dc20_28t = rail_prices[1]
-        dc20_28t_currency = row[fc.rail_20dc28t_currency].strip().upper() or "РУБ"
-        hc40 = rail_prices[2]
-        hc40_currency = row[fc.rail_40hc_currency].strip().upper() or "РУБ"
+        dc20_28t_currency = _cell_currency(row, fc.rail_20dc28t_currency, "РУБ")
+        dc40 = rail_prices[2]
+        dc40_currency = _cell_currency(row, fc.rail_40dc_currency, "РУБ")
+        hc40 = rail_prices[3]
+        hc40_currency = _cell_currency(row, fc.rail_40hc_currency, "РУБ")
     elif route.type is RouteType.TRUCK:
         dc20_24t = truck_prices[0]
-        dc20_24t_currency = row[fc.truck_20dc_currency].strip().upper()
+        dc20_24t_currency = _cell_currency(row, fc.truck_20dc_currency, "РУБ")
         dc20_28t = None
         dc20_28t_currency = "РУБ"
-        hc40 = truck_prices[1]
-        hc40_currency = row[fc.truck_40hc_currency].strip().upper()
+        dc40 = truck_prices[1]
+        dc40_currency = _cell_currency(row, fc.truck_40dc_currency, "РУБ")
+        hc40 = truck_prices[2]
+        hc40_currency = _cell_currency(row, fc.truck_40hc_currency, "РУБ")
     else:
         raise InvalidRouteTypeException(route_type)
 
     if dc20_24t is not None:
         PriceModel(
-            container=containers[(20, 0, 24)],
+            container=_required_container(containers, (20, "DC", 0, 24)),
             route=route,
             currency=dc20_24t_currency,
             value=dc20_24t,
@@ -344,15 +375,23 @@ def create_route(  # noqa: C901
         )
     if dc20_28t is not None:
         PriceModel(
-            container=containers[(20, 24, 28)],
+            container=_required_container(containers, (20, "DC", 24, 28)),
             route=route,
             currency=dc20_28t_currency,
             value=dc20_28t,
             conversation_percents=conversation,
         )
+    if dc40 is not None:
+        PriceModel(
+            container=_required_container(containers, (40, "DC", 0, 28)),
+            route=route,
+            currency=dc40_currency,
+            value=dc40,
+            conversation_percents=conversation,
+        )
     if hc40 is not None:
         PriceModel(
-            container=containers[(40, 0, 28)],
+            container=_required_container(containers, (40, "HC", 0, 28)),
             route=route,
             currency=hc40_currency,
             value=hc40,
@@ -411,11 +450,13 @@ def create_dropp(
     all_dropp: list[DropModel] = []
     if price_20dc is not None and not pd.isna(price_20dc):
         all_dropp.extend((
-            DropModel(**base_config, price=price_20dc, container=containers[(20, 0, 24)]),
-            DropModel(**base_config, price=price_20dc, container=containers[(20, 24, 28)]),
+            DropModel(**base_config, price=price_20dc, container=_required_container(containers, (20, "DC", 0, 24))),
+            DropModel(**base_config, price=price_20dc, container=_required_container(containers, (20, "DC", 24, 28))),
         ))
     if price_40hc is not None and not pd.isna(price_40hc):
-        all_dropp.append(DropModel(**base_config, price=price_40hc, container=containers[(40, 0, 28)]))
+        all_dropp.append(DropModel(
+            **base_config, price=price_40hc, container=_required_container(containers, (40, "HC", 0, 28)),
+        ))
 
     return all_dropp
 
@@ -531,7 +572,7 @@ async def load_dropp(db_session, dropp: list[Iterable[DropModel]]):
             item.start_point.city,
             item.end_point.city,
             item.company.name,
-            (item.container.size, item.container.weight_from, item.container.weight_to),
+            (item.container.size, item.container.type, item.container.weight_from, item.container.weight_to),
             iso_date(item.effective_from),
             iso_date(item.effective_to),
         )

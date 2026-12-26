@@ -41,7 +41,7 @@ def parse_error(error, row_number, routes_ws_type):
     return f"Неизвестная ошибка {type(error).__name__}: '{error}' (лист {routes_ws}, строка {row_number})"
 
 
-def parse_warning(key, value, ws_name, fields_config: UploaderFieldsConfig):
+def parse_warning(key, value, ws_name, fields_config: UploaderFieldsConfig):  # noqa: C901
     if key == "MissingRoutesDataException":
         missing_info_parsed = []
         for invalid_row in value:
@@ -62,6 +62,14 @@ def parse_warning(key, value, ws_name, fields_config: UploaderFieldsConfig):
         return {
             "error": f"Ошибка в листе {ws_name}: строки не прошли проверку синонимов "
                      "(язык должен совпадать с письменностью названия, скобки запрещены):",
+            "row_numbers": [i + 2 for i in value],
+        }
+
+    elif key == "InvalidContainerRow":
+        return {
+            "error": f"Ошибка в листе {ws_name}: строки не прошли проверку контейнеров "
+                     "(size — положительное целое, type — DC или HC, веса числовые и не инвертированы, "
+                     "name непустое и не длиннее 30 символов, uid не должен повторяться):",
             "row_numbers": [i + 2 for i in value],
         }
 

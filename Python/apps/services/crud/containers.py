@@ -1,12 +1,25 @@
-from typing import Any
+from collections.abc import Awaitable
+from typing import Any, cast
+
+from fastapi import HTTPException
+from starlette.status import HTTP_409_CONFLICT
 
 from entrypoints.admin.schemas.data_browser import (
     ContainerCreate,
     ContainerPatch,
     ContainerResponse,
 )
+from pydantic import BaseModel
 from services.crud.base import CRUDBase, FilterDef
 from shared.orm.container import ContainerModel, ContainerType
+from shared.orm.drop import DropModel
+from shared.orm.route import PriceModel, ServicePriceModel
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+_DUPLICATE_DETAIL = "Container with this size, type and weight range already exists"
+_IN_USE_DETAIL = "Container is used by prices, service prices or drop-offs and cannot be deleted"
 
 
 class CRUDContainer(CRUDBase):
@@ -48,6 +61,103 @@ class CRUDContainer(CRUDBase):
             model.name = data.name.strip()
         if data.type is not None:
             model.type = ContainerType(data.type)
+
+    async def _write_or_conflict(
+        self,
+        session: AsyncSession,
+        operation: Awaitable[BaseModel],
+        *,
+        size: int,
+        container_type: ContainerType,
+        weight_from: float,
+        weight_to: float,
+        exclude_id: int | None = None,
+    ) -> ContainerResponse:
+        try:
+            result = await operation
+        except IntegrityError:
+            await session.rollback()
+            await self.ensure_unique(
+                session, size, container_type, weight_from, weight_to, exclude_id=exclude_id
+            )
+            raise
+        return cast(ContainerResponse, result)
+
+    async def ensure_unique(
+        self,
+        session: AsyncSession,
+        size: int,
+        container_type: ContainerType | str,
+        weight_from: float,
+        weight_to: float,
+        exclude_id: int | None = None,
+    ) -> None:
+        if isinstance(container_type, str):
+            container_type = ContainerType(container_type)
+        stmt = select(ContainerModel.id).where(
+            ContainerModel.size == size,
+            ContainerModel.type == container_type,
+            ContainerModel.weight_from == weight_from,
+            ContainerModel.weight_to == weight_to,
+        )
+        if exclude_id is not None:
+            stmt = stmt.where(ContainerModel.id != exclude_id)
+        if (await session.execute(stmt)).scalar_one_or_none() is not None:
+            raise HTTPException(status_code=HTTP_409_CONFLICT, detail=_DUPLICATE_DETAIL)
+
+    async def create(self, session: AsyncSession, data: ContainerCreate) -> ContainerResponse:
+        container_type = ContainerType(data.type)
+        await self.ensure_unique(session, data.size, container_type, data.weight_from, data.weight_to)
+        return await self._write_or_conflict(
+            session,
+            super().create(session, data),
+            size=data.size,
+            container_type=container_type,
+            weight_from=data.weight_from,
+            weight_to=data.weight_to,
+        )
+
+    async def update(self, session: AsyncSession, id: int, data: ContainerCreate) -> ContainerResponse:  # noqa: A002
+        container_type = ContainerType(data.type)
+        await self.ensure_unique(
+            session, data.size, container_type, data.weight_from, data.weight_to, exclude_id=id
+        )
+        return await self._write_or_conflict(
+            session,
+            super().update(session, id, data),
+            size=data.size,
+            container_type=container_type,
+            weight_from=data.weight_from,
+            weight_to=data.weight_to,
+            exclude_id=id,
+        )
+
+    async def patch(self, session: AsyncSession, id: int, data: ContainerPatch) -> ContainerResponse:  # noqa: A002
+        current = await self._get_or_404(session, id)
+        size = data.size if data.size is not None else current.size
+        container_type = ContainerType(data.type) if data.type is not None else current.type
+        weight_from = data.weight_from if data.weight_from is not None else current.weight_from
+        weight_to = data.weight_to if data.weight_to is not None else current.weight_to
+        await self.ensure_unique(
+            session, size, container_type, weight_from, weight_to, exclude_id=id
+        )
+        return await self._write_or_conflict(
+            session,
+            super().patch(session, id, data),
+            size=size,
+            container_type=container_type,
+            weight_from=weight_from,
+            weight_to=weight_to,
+            exclude_id=id,
+        )
+
+    async def delete(self, session: AsyncSession, id: int) -> None:  # noqa: A002
+        await self._get_or_404(session, id)
+        for model in (PriceModel, ServicePriceModel, DropModel):
+            stmt = select(model.id).where(model.container_id == id)  # type: ignore[attr-defined]
+            if (await session.execute(stmt)).scalar_one_or_none() is not None:
+                raise HTTPException(status_code=HTTP_409_CONFLICT, detail=_IN_USE_DETAIL)
+        await super().delete(session, id)
 
     def _apply_list_filters(self, stmt: Any, **filters: Any) -> Any:
         stmt = super()._apply_list_filters(stmt, **filters)

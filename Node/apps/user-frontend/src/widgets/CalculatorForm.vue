@@ -401,8 +401,9 @@ onMounted(async () => {
                 required
             >
                 <option selected disabled value="">Выберите тип контейнера</option>
-                <option value="20">20'DC</option>
-                <option value="40">40'HC</option>
+                <option value="20DC">20'DC</option>
+                <option value="40DC">40'DC</option>
+                <option value="40HC">40'HC</option>
             </select>
         </div>
 
