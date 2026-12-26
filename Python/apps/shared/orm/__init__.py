@@ -2,7 +2,7 @@ from shared.database import Base
 
 from .cache_policy import CachePolicyModel
 from .company import CompanyModel
-from .container import ContainerModel, ContainerType
+from .container import ContainerModel
 from .demo_guest import DemoGuestModel
 from .drop import DropModel
 from .point import PointModel
@@ -24,7 +24,6 @@ __all__ = [
     "CachePolicyModel",
     "CompanyModel",
     "ContainerModel",
-    "ContainerType",
     "ContainerOwner",
     "ContainerShipmentTerms",
     "ContainerTransferTerms",

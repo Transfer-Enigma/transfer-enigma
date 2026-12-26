@@ -5,7 +5,7 @@ from shared.orm.container import ContainerModel
 def transform_container(container: ContainerModel) -> ContainerItem:
     return ContainerItem(
         id=container.id,
-        type=container.type.value,
+        type=str(container.type).strip().upper(),
         size=container.size,
         weight_from=container.weight_from,
         weight_to=container.weight_to,

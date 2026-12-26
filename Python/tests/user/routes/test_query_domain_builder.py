@@ -357,7 +357,7 @@ class TestRouteBuilderBuild:
             sqlite_session.add_all([
                 CompanyFactory(id=1),
                 ContainerFactory(id=1, name="20DC"),
-                ContainerFactory(id=2, name="40HC"),
+                ContainerFactory(id=2, size=40, type="HC", name="40HC"),
                 PointFactory(id=1, city="Moscow"),
                 PointFactory(id=2, city="Vladivostok"),
                 RouteFactory(id=1, type="RAIL", company_id=1, start_point_id=1, end_point_id=2),
