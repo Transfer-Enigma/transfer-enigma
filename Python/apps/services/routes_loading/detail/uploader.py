@@ -34,7 +34,7 @@ from sqlalchemy.orm import joinedload, selectinload
 
 # TODO: move all sqlalchemy operations to 'data'
 
-ContainerRawType = dict[str, str | int | ContainerType]
+ContainerRawType = dict[str, str | int | float | ContainerType]
 ContainerUid = tuple[int, str, int, int]
 ContainerStore = dict[ContainerUid, ContainerModel]
 

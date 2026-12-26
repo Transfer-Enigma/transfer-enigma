@@ -1,6 +1,6 @@
 import re
 from collections import defaultdict
-from typing import Any
+from typing import Any, cast
 
 import pandas as pd
 from pandas import DataFrame
@@ -19,6 +19,7 @@ from services.routes_loading.detail.helpers import (
     price_filter,
 )
 from services.routes_loading.detail.uploader import (
+    ContainerRawType,
     create_dropp,
     create_route,
     load_companies,
@@ -658,6 +659,100 @@ def parse_synonyms_sheet(
     return grouped, invalid
 
 
+CONTAINER_SHEET_COLUMNS = ("size", "type", "weight_from", "weight_to", "name")
+
+
+def _container_number(value: object) -> float | None:
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, str):
+        cleaned = value.strip().replace(" ", "")
+        if not cleaned:
+            return None
+        try:
+            return float(cleaned)
+        except ValueError:
+            return None
+    if pd.isna(value):
+        return None
+    try:
+        return float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+
+
+def _container_cell_text(value: object) -> str:
+    if isinstance(value, str):
+        return value.strip()
+    if value is None or pd.isna(value):
+        return ""
+    return str(value).strip()
+
+
+def _parse_container_row(cells: dict[str, object]) -> ContainerRawType | None:
+    size_number = _container_number(cells.get("size"))
+    if size_number is None or not size_number.is_integer() or size_number <= 0:
+        return None
+    container_type = _container_cell_text(cells.get("type")).upper()
+    if container_type not in ("DC", "HC"):
+        return None
+    weight_from = _container_number(cells.get("weight_from"))
+    weight_to = _container_number(cells.get("weight_to"))
+    if weight_from is None or weight_to is None or weight_from > weight_to:
+        return None
+    name = _container_cell_text(cells.get("name"))
+    if not name or len(name) > 30:
+        return None
+    return {
+        "size": int(size_number),
+        "type": container_type,
+        "weight_from": weight_from,
+        "weight_to": weight_to,
+        "name": name,
+    }
+
+
+def parse_containers_sheet(containers_df: DataFrame) -> tuple[list[ContainerRawType], list[int]]:
+    """Parse one containers sheet by its fixed headers: size | type | weight_from | weight_to | name.
+
+    Blank rows are skipped. A row is invalid when the size is not a positive
+    integer, the type is not DC/HC, a weight is not numeric or the range is
+    inverted, or the name is empty or longer than the container name column.
+    A repeated (size, type, weight_from, weight_to) uid is invalid too: the
+    first row wins. Returns valid container rows plus 0-based invalid indices.
+    """
+    positions = {
+        str(column).strip().lower(): position
+        for position, column in enumerate(containers_df.columns)
+    }
+    containers: list[ContainerRawType] = []
+    invalid: list[int] = []
+    seen_uids: set[tuple[int, str, float, float]] = set()
+    for row_index, row in enumerate(containers_df.itertuples(index=False, name=None)):
+        if not any(_container_cell_text(value) for value in row):
+            continue
+        cells = {
+            column: row[positions[column]] if column in positions else None
+            for column in CONTAINER_SHEET_COLUMNS
+        }
+        parsed = _parse_container_row(cells)
+        if parsed is None:
+            invalid.append(row_index)
+            continue
+        uid = (
+            int(cast(float, parsed["size"])),
+            str(parsed["type"]),
+            float(cast(float, parsed["weight_from"])),
+            float(cast(float, parsed["weight_to"])),
+        )
+        if uid in seen_uids:
+            invalid.append(row_index)
+            continue
+        seen_uids.add(uid)
+        containers.append(parsed)
+    return containers, invalid
+
+
 async def load_data(  # noqa: C901
     db_session,
     sea_routes_df: DataFrame,
@@ -669,6 +764,7 @@ async def load_data(  # noqa: C901
     fields_config: UploaderFieldsConfig,
     load_on_warnings: bool = False,
     synonyms_df: DataFrame | None = None,
+    containers_df: DataFrame | None = None,
 ):
     warnings: list[Any] = []
 
@@ -677,6 +773,12 @@ async def load_data(  # noqa: C901
         sheet_synonyms, invalid_rows = parse_synonyms_sheet(synonyms_df)
         if invalid_rows:
             warnings.append(("InvalidSynonymRow", tuple(invalid_rows), "Синонимы"))
+
+    sheet_containers: list[ContainerRawType] = []
+    if containers_df is not None:
+        sheet_containers, invalid_container_rows = parse_containers_sheet(containers_df)
+        if invalid_container_rows:
+            warnings.append(("InvalidContainerRow", tuple(invalid_container_rows), "Контейнеры"))
     synonym_rules = await load_synonym_rules(db_session)
 
     # Sheet LOAD rules also apply to this very import (DB rules win ties).
@@ -817,12 +919,13 @@ async def load_data(  # noqa: C901
         set(routes_df[fields_config.company].tolist()) | set(dropp_df[fields_config.company].tolist()),
     )
 
-    # load containers
+    # load containers: sheet rows come later, so their name wins on upsert
     containers = await load_containers(db_session, [
         {"size": 20, "weight_from": 0, "weight_to": 24, "type": "DC", "name": "20DC≤24t"},
         {"size": 20, "weight_from": 24, "weight_to": 28, "type": "DC", "name": "20DC 24-28t"},
         {"size": 40, "weight_from": 0, "weight_to": 28, "type": "DC", "name": "40DC≤28t"},
         {"size": 40, "weight_from": 0, "weight_to": 28, "type": "HC", "name": "40HC≤28t"},
+        *sheet_containers,
     ])
 
     # load services
