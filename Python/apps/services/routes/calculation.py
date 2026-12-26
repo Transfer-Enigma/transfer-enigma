@@ -24,13 +24,94 @@ def _strip_demo_fields(routes: NormalizedRoutes, excluded_fields: Iterable[str] 
                 setattr(segment, field, None)
 
 
+def _priced_segment_count(route: RouteResult) -> int:
+    return sum(1 for segment in route.segments if segment.prices)
+
+
+def _exact_segment_count(route: RouteResult, requested_size: int, requested_type: str) -> int:
+    return sum(
+        1
+        for segment in route.segments
+        if any(
+            price.container is not None
+            and price.container.size == requested_size
+            and str(getattr(price.container.type, "value", price.container.type)).upper() == requested_type
+            for price in segment.prices
+        )
+    )
+
+
+def prefer_requested_container_prices(
+    routes: Iterable[RouteResult],
+    container_type: str,
+) -> list[RouteResult]:
+    requested_size = int(container_type[:2])
+    requested_type = container_type[2:]
+    materialized = routes if isinstance(routes, list) else list(routes)
+    for route in materialized:
+        for segment in route.segments:
+            if not segment.prices:
+                continue
+            exact = [
+                price
+                for price in segment.prices
+                if price.container is not None
+                and price.container.size == requested_size
+                and str(getattr(price.container.type, "value", price.container.type)).upper() == requested_type
+            ]
+            if exact:
+                segment.prices = exact
+                segment.container_substituted = False
+            elif container_type == "40DC" and any(
+                price.container is not None
+                and price.container.size == 40
+                and str(getattr(price.container.type, "value", price.container.type)).upper() == "HC"
+                for price in segment.prices
+            ):
+                # Only the 40DC-to-HC fallback is labelled as a substitution.
+                segment.container_substituted = True
+
+    # FESCO fetches DC and HC offers separately; keep the exactest copy of each offer.
+    best_by_key: dict[tuple, RouteResult] = {}
+    order: list[tuple] = []
+    for route in materialized:
+        key = tuple(
+            (
+                segment.id,
+                segment.company,
+                segment.startPointName,
+                segment.endPointName,
+                str(segment.effectiveFrom),
+                str(segment.effectiveTo),
+            )
+            for segment in route.segments
+        )
+        current = best_by_key.get(key)
+        if current is None:
+            best_by_key[key] = route
+            order.append(key)
+        else:
+            route_exact = _exact_segment_count(route, requested_size, requested_type)
+            current_exact = _exact_segment_count(current, requested_size, requested_type)
+            if route_exact > current_exact or (
+                route_exact == current_exact
+                and _priced_segment_count(route) > _priced_segment_count(current)
+            ):
+                best_by_key[key] = route
+
+    deduped = [best_by_key[key] for key in order]
+    if isinstance(routes, list):
+        routes[:] = deduped
+    return deduped
+
+
 async def _get_routes(
     modul,
     date: datetime.date,
     departure: str | int,
     destination: str | int,
     container_weight: float,
-    container_type: int,
+    container_type: str,
     *,
     head_truck: bool = False,
     tail_truck: bool = False,
@@ -44,11 +125,12 @@ async def _get_routes(
     if not container_ids:
         logger.warning("No matching containers for %s-%s", departure, destination)
         return []
-    return await modul.find_all_paths(
+    routes = list(await modul.find_all_paths(
         date, departure, destination, container_ids,
         head_truck=head_truck,
         tail_truck=tail_truck,
-    )
+    ))
+    return prefer_requested_container_prices(routes, container_type)
 
 
 def _build_calculation_coros(request: CalculateFormRequest):

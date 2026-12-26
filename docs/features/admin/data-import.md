@@ -84,6 +84,22 @@ Currency codes are stored UPPERCASE; the loader normalizes at write time
   instead of dropping the service.
 - Drop-off currency is hardcoded `USD` (never read from the sheet).
 
+## 40DC prices
+
+Optional 40DC prices use the fields-config keys `sea_40dc`,
+`rail_40dc`, `truck_40dc` and their currency companions
+`sea_40dc_currency`, `rail_40dc_currency`, `truck_40dc_currency`.
+Each key names a sheet column (the value is the header text in that
+sheet, like the other price columns); the seeded default config
+leaves all six keys empty, which disables the columns entirely.
+Configure a header in the `data-import:uploader-fields-config`
+setting to load that column. When a key is empty, or a configured
+sheet lacks the column, no 40DC prices are loaded and 40DC requests
+use the HC fallback described in the route-calculation doc. Invalid
+values in present 40DC price/currency columns are reported per cell
+like the other legs, and a missing 40DC currency defaults to `USD`
+for SEA and `РУБ` for RAIL/TRUCK.
+
 ## Synonyms sheet
 
 The same import can load point synonyms from a single worksheet; format,
@@ -92,3 +108,24 @@ validation, and upsert rules are in
 unset only; a configured-but-missing sheet fails the whole import with
 503, and invalid rows surface as `InvalidSynonymRow` warnings with sheet
 row numbers.
+
+## Containers sheet
+
+The same import can load container catalog rows from an optional
+worksheet named by `DEFAULT_CONTAINERS_WS` (env) or the
+`containers_ws_name` endpoint parameter. Unset means the sheet is
+skipped; set-but-missing fails the whole import with 503, like the
+required sheets. The sheet has fixed headers
+`size, type, weight_from, weight_to, name`. Blank rows are skipped;
+a row is invalid when `size` is not a positive integer, `type` (after
+strip/upper) is not `DC`/`HC`, a weight is not numeric or
+`weight_from > weight_to`, `name` is empty or longer than 30
+characters, or the uid `(size, type, weight_from, weight_to)` repeats
+within the sheet (the first row wins). Invalid rows surface as
+`InvalidContainerRow` warnings with sheet row numbers.
+
+Sheet rows are catalog only: they create or rename container entries
+and never create prices. They are upserted after the four standard
+containers, so a sheet row replaces the standard name for its uid.
+The standard four are always loaded, and containers absent from both
+the sheet and the standards are never deleted.

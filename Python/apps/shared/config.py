@@ -66,6 +66,7 @@ class Settings(BaseSettings):
     DEFAULT_POINTS_WS: str
     DEFAULT_SERVICES_WS: str
     DEFAULT_SYNONYMS_WS: str | None = None
+    DEFAULT_CONTAINERS_WS: str | None = None
     GOOGLE_SERVICE_ACCOUNT_JSON: dict[str, Any] | None = None
 
     # RESOURCES

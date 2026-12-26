@@ -35,13 +35,13 @@ Rules:
 
 | Directory | Holds |
 |---|---|
-| `api/` | Axios clients: `Auth.ts`, `Data.ts`, `DemoGuests.ts`, `Settings.ts`, `CachePolicies.ts`, `PointSynonyms.ts` |
+| `api/` | Axios clients: `Auth.ts`, `Data.ts`, `DemoGuests.ts`, `Settings.ts`, `CachePolicies.ts`, `PointSynonyms.ts`, `Containers.ts` |
 | `services/` | auth service and data processing above the API layer |
 | `widgets/` | `LoginForm`, `Sidebar` |
 | `components/` | reusable UI components |
 | `pages/` | route screens (see below) |
 | `layouts/` | `MainLayout`, `EmptyLayout` |
-| `interfaces/` | shared types: `Auth`, `Setting`, `DemoGuest`, `CachePolicy`, `PointSynonym`, `Data` |
+| `interfaces/` | shared types: `Auth`, `Setting`, `DemoGuest`, `CachePolicy`, `PointSynonym`, `Container`, `Data` |
 | `providers/` | `RequireAuth` route guard |
 | `resources/` | static resources |
 
@@ -54,6 +54,7 @@ Rules:
 | `DataImport` | import routes from Google Sheets / XLSX: see [`features/admin/data-import.md`](./features/admin/data-import.md) |
 | `DemoGuests` | CRUD for demo guests (UID + profit overrides) |
 | `PointSynonyms` | CRUD for point synonym rules: see [`features/point-synonyms.md`](./features/point-synonyms.md) |
+| `Containers` | CRUD for the container catalog: see [`features/admin/crud.md`](./features/admin/crud.md) |
 | `Settings` | settings CRUD |
 | `CachePolicies` | cache policy management: see [`features/caching.md`](./features/caching.md) |
 

@@ -7,6 +7,7 @@ from data.internal.aggregators.containers import search_container_ids
 from data.internal.aggregators.transformers.routes import transform_routes
 from services.routes_loading.detail.uploader import create_route, create_route_service
 from shared.exceptions.routes_loading import NoPriceInRouteException
+from shared.orm.container import ContainerType
 from shared.orm.route import RouteType
 
 from ...factories import (
@@ -103,6 +104,8 @@ def _sea_route_fields() -> SimpleNamespace:
         container_condition="cc",
         sea_20dc="sea20",
         sea_20dc_currency="sea20_currency",
+        sea_40dc="sea40dc",
+        sea_40dc_currency="sea40dc_currency",
         sea_40hc="sea40",
         sea_40hc_currency="sea40_currency",
         company="company",
@@ -122,9 +125,10 @@ def _sea_route_fields() -> SimpleNamespace:
 
 def _create_sea_route(sea20, sea40):
     containers = {
-        (20, 0, 24): ContainerFactory(size=20, weight_from=0, weight_to=24),
-        (20, 24, 28): ContainerFactory(size=20, weight_from=24, weight_to=28),
-        (40, 0, 28): ContainerFactory(size=40, weight_from=0, weight_to=28),
+        (20, "DC", 0, 24): ContainerFactory(size=20, weight_from=0, weight_to=24),
+        (20, "DC", 24, 28): ContainerFactory(size=20, weight_from=24, weight_to=28),
+        (40, "DC", 0, 28): ContainerFactory(size=40, weight_from=0, weight_to=28, type=ContainerType.DC),
+        (40, "HC", 0, 28): ContainerFactory(size=40, weight_from=0, weight_to=28, type=ContainerType.HC),
     }
     companies = {"CO": CompanyFactory(name="CO")}
     points = {
@@ -184,37 +188,37 @@ def test_create_route_service_missing_service_returns_none():
 
 def _containers() -> list[SimpleNamespace]:
     return [
-        SimpleNamespace(id=1, size=20, weight_from=0, weight_to=24),
-        SimpleNamespace(id=2, size=20, weight_from=24, weight_to=28),
-        SimpleNamespace(id=3, size=40, weight_from=0, weight_to=28),
+        SimpleNamespace(id=1, size=20, type="DC", weight_from=0, weight_to=24),
+        SimpleNamespace(id=2, size=20, type="DC", weight_from=24, weight_to=28),
+        SimpleNamespace(id=3, size=40, type="HC", weight_from=0, weight_to=28),
     ]
 
 
 def test_search_container_ids_at_shared_boundary_picks_closing_bucket():
-    assert search_container_ids(_containers(), 24, 20) == [1]
+    assert search_container_ids(_containers(), 24, "20DC") == [1]
 
 
 def test_search_container_ids_at_boundary_excludes_upper_bucket():
     # Closing bucket wins at 24t, so a price defined only for the upper bucket is not searched.
-    result = search_container_ids(_containers(), 24, 20)
+    result = search_container_ids(_containers(), 24, "20DC")
 
     assert 2 not in result
     assert result == [1]
 
 
 def test_search_container_ids_above_boundary_picks_upper_bucket():
-    assert search_container_ids(_containers(), 24.5, 20) == [2]
-    assert search_container_ids(_containers(), 28, 20) == [2]
+    assert search_container_ids(_containers(), 24.5, "20DC") == [2]
+    assert search_container_ids(_containers(), 28, "20DC") == [2]
 
 
 def test_search_container_ids_returns_all_overlapping_candidates():
     containers = _containers() + [SimpleNamespace(id=4, size=20, weight_from=1, weight_to=30, type="DC")]
-    assert search_container_ids(containers, 10, 20) == [1, 4]
+    assert search_container_ids(containers, 10, "20DC") == [1, 4]
 
 
 def test_search_container_ids_at_boundary_keeps_interior_overlapping_candidate():
     containers = _containers() + [SimpleNamespace(id=4, size=20, weight_from=1, weight_to=30, type="DC")]
-    assert search_container_ids(containers, 24, 20) == [1, 4]
+    assert search_container_ids(containers, 24, "20DC") == [1, 4]
 
 
 def test_internal_service_carries_leg_conversation_percents_and_unknown_price():

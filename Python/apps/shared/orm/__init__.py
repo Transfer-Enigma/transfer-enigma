@@ -5,6 +5,7 @@ from .company import CompanyModel
 from .container import ContainerModel, ContainerType
 from .demo_guest import DemoGuestModel
 from .drop import DropModel
+from .job_log import JobLogModel, JobLogStatus
 from .point import PointModel
 from .point_synonym import PointSynonymApplyMode, PointSynonymModel
 from .route import (
@@ -30,6 +31,8 @@ __all__ = [
     "ContainerTransferTerms",
     "DemoGuestModel",
     "DropModel",
+    "JobLogModel",
+    "JobLogStatus",
     "PointModel",
     "PointSynonymApplyMode",
     "PointSynonymModel",
