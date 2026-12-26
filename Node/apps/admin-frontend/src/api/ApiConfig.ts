@@ -21,6 +21,10 @@ export const API_ENDPOINTS = {
         ROOT: "/admin/api/db/point-synonyms",
         byId: (id: number) => `/admin/api/db/point-synonyms/${id}`,
     },
+    CONTAINERS: {
+        ROOT: "/admin/api/db/containers",
+        byId: (id: number) => `/admin/api/db/containers/${id}`,
+    },
     CACHE_POLICIES: {
         ROOT: "/admin/api/cache/policies",
         byId: (id: number) => `/admin/api/cache/policies/${id}`,
