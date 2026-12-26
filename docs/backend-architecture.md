@@ -15,7 +15,7 @@ Docker network (see the infrastructure doc for exposure).
 | Service | Module | Port | Responsibility |
 |---|---|---|---|
 | auth | `entrypoints.auth.main:app` | 8081 | login, token refresh, logout, current user |
-| user | `entrypoints.user.main:app` | 8080 | route calculator API (routes, points, rates, demo) |
+| user | `entrypoints.user.main:app` | 8080 | route calculator API (routes, points, rates, containers, demo) |
 | admin | `entrypoints.admin.main:app` | 8082 | data management: imports, CRUD, demo guests, cache policies |
 | initializer | `entrypoints.initializer.main` | one-shot | seeds settings and cache policies, then exits |
 
@@ -39,6 +39,7 @@ to `entrypoints/admin/api/`.
 | `entrypoints/admin/dependencies/` | JWT auth dependency |
 | `services/routes/` | route calculation orchestration (`calculate_routes`) |
 | `services/points/` | points gathering, grouping, synonym folding (`fetch.py`, `group.py`, `merge.py`) |
+| `services/containers/` | container catalog listing (`fetch.py`) |
 | `services/point_synonyms/` | synonym rules application (`apply.py`) |
 | `services/crud/` | admin CRUD services: `base.py` (`CRUDBase`, `FilterDef`) + one module per entity |
 | `services/routes_loading/` | Google Sheets / XLSX import pipeline (see [`features/admin/data-import.md`](./features/admin/data-import.md)) |
@@ -105,6 +106,9 @@ Current exceptions (verified in code; do not add new ones):
 - `/v3/points/*` mirrors `/v2/points/*` and folds points by `SEARCH_MERGE`
   synonyms; each point carries `origin` and `synonyms` fold maps. Details:
   [`features/point-synonyms.md`](./features/point-synonyms.md).
+- `/v2/containers` and `/v3/containers` return the container catalog as a
+  flat list: one entry per distinct `(size, type)` with its designation
+  and maximum `weight_to`.
 
 ## Auth and demo guests (backend)
 
