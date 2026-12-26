@@ -41,6 +41,12 @@ ContainerRawType = dict[str, str | int | float]
 ContainerUid = tuple[int, str, int | float, int | float]
 ContainerStore = dict[ContainerUid, ContainerModel]
 
+DROPP_CONTAINER_UIDS: tuple[ContainerUid, ContainerUid, ContainerUid] = (
+    (20, "DC", 0, 24),
+    (20, "DC", 24, 28),
+    (40, "HC", 0, 28),
+)
+
 CompaniesStore = dict[str, CompanyModel]
 
 ServicesStore = dict[str, ServiceModel]
@@ -389,12 +395,16 @@ def create_dropp(
     all_dropp: list[DropModel] = []
     if price_20dc is not None and not pd.isna(price_20dc):
         all_dropp.extend((
-            DropModel(**base_config, price=price_20dc, container=_required_container(containers, (20, "DC", 0, 24))),
-            DropModel(**base_config, price=price_20dc, container=_required_container(containers, (20, "DC", 24, 28))),
+            DropModel(
+                **base_config, price=price_20dc, container=_required_container(containers, DROPP_CONTAINER_UIDS[0]),
+            ),
+            DropModel(
+                **base_config, price=price_20dc, container=_required_container(containers, DROPP_CONTAINER_UIDS[1]),
+            ),
         ))
     if price_40hc is not None and not pd.isna(price_40hc):
         all_dropp.append(DropModel(
-            **base_config, price=price_40hc, container=_required_container(containers, (40, "HC", 0, 28)),
+            **base_config, price=price_40hc, container=_required_container(containers, DROPP_CONTAINER_UIDS[2]),
         ))
 
     return all_dropp

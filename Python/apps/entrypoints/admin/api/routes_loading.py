@@ -40,6 +40,7 @@ async def update_from_gsheets(
     points_ws_name: str | None = settings.DEFAULT_POINTS_WS,
     services_ws_name: str | None = settings.DEFAULT_SERVICES_WS,
     synonyms_ws_name: str | None = settings.DEFAULT_SYNONYMS_WS,
+    containers_ws_name: str | None = settings.DEFAULT_CONTAINERS_WS,
     load_on_warnings: bool = True,
     data_file: Annotated[bytes | None, File()] = None,
 ):
@@ -54,6 +55,7 @@ async def update_from_gsheets(
         points_ws_name,
         services_ws_name,
         synonyms_ws_name,
+        containers_ws_name,
         load_on_warnings,
         data_file,
     )
@@ -71,6 +73,7 @@ async def update_from_gsheets_with_custom_fields(  # TODO: split it by worksheet
     points_ws_name: str | None = settings.DEFAULT_POINTS_WS,
     services_ws_name: str | None = settings.DEFAULT_SERVICES_WS,
     synonyms_ws_name: str | None = settings.DEFAULT_SYNONYMS_WS,
+    containers_ws_name: str | None = settings.DEFAULT_CONTAINERS_WS,
     load_on_warnings: bool = True,
     data_file: Annotated[bytes | None, File()] = None,
 ):
@@ -95,6 +98,7 @@ async def update_from_gsheets_with_custom_fields(  # TODO: split it by worksheet
         services_df = data_downloader.download_data(services_ws_name) if services_ws_name else None
         points_df = data_downloader.download_data(points_ws_name) if points_ws_name else None
         synonyms_df = data_downloader.download_data(synonyms_ws_name) if synonyms_ws_name else None
+        containers_df = data_downloader.download_data(containers_ws_name) if containers_ws_name else None
 
     except Exception as e:
         raise HTTPException(status_code=HTTP_503_SERVICE_UNAVAILABLE, detail={
@@ -115,6 +119,7 @@ async def update_from_gsheets_with_custom_fields(  # TODO: split it by worksheet
             fields_config,
             load_on_warnings,
             synonyms_df=synonyms_df,
+            containers_df=containers_df,
         )
 
     except PointsWithNanException as e:
