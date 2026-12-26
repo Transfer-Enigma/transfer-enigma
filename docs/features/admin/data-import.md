@@ -111,3 +111,30 @@ validation, and upsert rules are in
 unset only; a configured-but-missing sheet fails the whole import with
 503, and invalid rows surface as `InvalidSynonymRow` warnings with sheet
 row numbers.
+
+## Containers sheet
+
+The same import can load container catalog rows from an optional
+worksheet named by `DEFAULT_CONTAINERS_WS` (env) or the
+`containers_ws_name` endpoint parameter. Unset means the sheet is
+skipped; set-but-missing fails the whole import with 503, like the
+required sheets. The sheet has fixed headers
+`size, type, weight_from, weight_to, name`. Blank rows are skipped;
+a row is invalid when `size` is not a positive integer, `type` (after
+strip/upper) is not a 1-6 character alphanumeric suffix, a weight is
+not numeric or `weight_from > weight_to`, `name` is empty or longer
+than 30 characters, or the uid `(size, type, weight_from, weight_to)`
+repeats within the sheet (the first row wins). Invalid rows surface
+as `InvalidContainerRow` warnings with sheet row numbers.
+
+Required catalog containers are derived on every import from the
+container price column mapping, the `services_with_container`
+bindings, the drop-off containers, and the CONTAINERS sheet rows;
+there is no separate hardcoded standard list. Missing entries are
+created with a synthesized name (`20DC≤24t` when `weight_from` is 0,
+otherwise `20DC 24-28t`), which reproduces the previous standard
+names byte-for-byte. Sheet rows are catalog only: they create or
+rename container entries and never create prices. They are upserted
+after the derived containers, so a sheet row replaces the synthesized
+name for its uid. Containers absent from the mapping, the bindings,
+the drop-off, and the sheet are never deleted.
