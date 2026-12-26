@@ -1,6 +1,7 @@
 import json
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from shared.models.container_designation import normalize_container_suffix
 from shared.models.lang import Lang
 from shared.orm import SettingType
 from shared.orm.cache_policy import CachePolicyModel
@@ -197,7 +198,12 @@ class ContainerCreate(BaseModel):
     weight_from: float
     weight_to: float
     name: str
-    type: str  # noqa: A003  # "DC" or "HC"
+    type: str  # noqa: A003
+
+    @field_validator("type", mode="before")
+    @classmethod
+    def _normalize_type(cls, value: object) -> object:
+        return normalize_container_suffix(value) if isinstance(value, str) else value
 
 
 class ContainerPatch(BaseModel):
@@ -206,6 +212,11 @@ class ContainerPatch(BaseModel):
     weight_to: float | None = None
     name: str | None = None
     type: str | None = None  # noqa: A003
+
+    @field_validator("type", mode="before")
+    @classmethod
+    def _normalize_type(cls, value: object) -> object:
+        return normalize_container_suffix(value) if isinstance(value, str) else value
 
 
 class ContainerResponse(BaseModel):

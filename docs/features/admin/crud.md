@@ -11,7 +11,7 @@ normalize to UPPERCASE, see [`data-import.md`](./data-import.md)).
 |---|---|---|
 | Companies | `GET/POST /db/companies`, `GET/PUT/PATCH/DELETE /db/companies/{id}` | `name: str` |
 | Points | `GET/POST /db/points`, `GET/PUT/PATCH/DELETE /db/points/{id}` | `city, country, RU_city?, RU_country?` |
-| Containers | `GET/POST /db/containers`, `GET/PUT/PATCH/DELETE /db/containers/{id}` | `size, type (DC/HC), weight_from, weight_to, name` |
+| Containers | `GET/POST /db/containers`, `GET/PUT/PATCH/DELETE /db/containers/{id}` | `size, type (free-form suffix), weight_from, weight_to, name` |
 | Route Segments | `GET/POST /db/route-segments`, `GET /db/route-segments/stats`, `GET/PUT/PATCH/DELETE /db/route-segments/{id}` | composite: route fields + nested `prices[]` + `services[]`; delete removes prices and service prices with the segment |
 | Services | `GET/POST /db/services`, `GET/PUT/PATCH/DELETE /db/services/{id}` | `name, internal_name, description, hint?, mandatory, default` |
 | Drop-off | `GET/POST /db/drop-off`, `GET/PUT/PATCH/DELETE /db/drop-off/{id}` | `container_id, company_id, dates, price, currency` |
@@ -20,6 +20,15 @@ normalize to UPPERCASE, see [`data-import.md`](./data-import.md)).
 
 Point-synonym rules are CRUD resources too (`/db/point-synonyms`); their
 validation specifics live in [`../point-synonyms.md`](../point-synonyms.md).
+
+Containers (`/db/containers`) carry `size, type, weight_from, weight_to,
+name`. `type` is a free-form suffix: create, patch, and the list filter
+normalize it with strip/upper and reject anything that is not 1-6
+alphanumeric characters with 422 (so `RF` and lowercase `hc` are fine). The uid `(size, type, weight_from,
+weight_to)` — without `name` — is unique: a create/update/patch that
+would duplicate it is 409. Deleting a container still referenced by a
+price, a service price, or a drop-off is 409; an unused container
+deletes normally.
 
 ## Architecture
 
