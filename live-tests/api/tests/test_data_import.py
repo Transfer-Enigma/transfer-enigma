@@ -19,21 +19,44 @@ FIXTURE_ORIGINS = {
 }
 
 
-def _upload(admin_client: httpx.Client, name: str) -> httpx.Response:
+def _upload(
+    admin_client: httpx.Client, name: str, containers_ws_name: str | None = None
+) -> httpx.Response:
     payload = (DATA_DIR / name).read_bytes()
+    params = {
+        "sea_routes_ws_name": "SEA",
+        "rail_routes_ws_name": "RAIL",
+        "truck_routes_ws_name": "TRUCK",
+        "dropp_routes_ws_name": "DROPP",
+        "points_ws_name": "POINTS",
+        "services_ws_name": "SERVICES",
+        "synonyms_ws_name": "SYNONYMS",
+    }
+    if containers_ws_name is not None:
+        params["containers_ws_name"] = containers_ws_name
     return admin_client.post(
         "/admin/api/data/update-from-gsheets",
-        params={
-            "sea_routes_ws_name": "SEA",
-            "rail_routes_ws_name": "RAIL",
-            "truck_routes_ws_name": "TRUCK",
-            "dropp_routes_ws_name": "DROPP",
-            "points_ws_name": "POINTS",
-            "services_ws_name": "SERVICES",
-            "synonyms_ws_name": "SYNONYMS",
-        },
+        params=params,
         files={"data_file": (name, payload, XLSX_MIME)},
     )
+
+
+def _custom_container(admin_client: httpx.Client) -> dict | None:
+    response = admin_client.get(
+        "/admin/api/db/containers", params={"size": 20, "type": "DC"}
+    )
+    assert response.status_code == 200
+    for container in response.json():
+        if container["weight_from"] == 28 and container["weight_to"] == 32:
+            return container
+    return None
+
+
+def _delete_custom_container(admin_client: httpx.Client) -> None:
+    container = _custom_container(admin_client)
+    if container is not None:
+        with contextlib.suppress(Exception):
+            admin_client.delete(f"/admin/api/db/containers/{container['id']}")
 
 
 def _company_id(admin_client: httpx.Client, company_name: str) -> int | None:
@@ -160,6 +183,26 @@ def test_import_basic_fixture(admin_client: httpx.Client) -> None:
         )
     finally:
         _cleanup(admin_client, companies)
+
+
+def test_import_containers_sheet_is_optional(admin_client: httpx.Client) -> None:
+    companies = ["XLSXSEA", "XLSXRAIL", "XLSXTRUCK"]
+    _cleanup(admin_client, companies)
+    _delete_custom_container(admin_client)
+    try:
+        without_sheet = _upload(admin_client, "01-basic.xlsx")
+        assert without_sheet.status_code == 200, without_sheet.text
+        assert _custom_container(admin_client) is None
+
+        with_sheet = _upload(admin_client, "01-basic.xlsx", containers_ws_name="CONTAINERS")
+        assert with_sheet.status_code == 200, with_sheet.text
+
+        custom = _custom_container(admin_client)
+        assert custom is not None
+        assert custom["name"] == "Xlsx Custom 20DC"
+    finally:
+        _cleanup(admin_client, companies)
+        _delete_custom_container(admin_client)
 
 
 def test_import_dates_and_prices(admin_client: httpx.Client) -> None:
