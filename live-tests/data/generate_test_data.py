@@ -5,8 +5,10 @@ Run with the backend venv (openpyxl is available there):
     Python/.venv/bin/python live-tests/data/generate_test_data.py
 
 Every workbook carries all seven sheets the import endpoint downloads
-(SEA, RAIL, TRUCK, DROPP, POINTS, SERVICES, SYNONYMS); unused sheets
-contain only a header row. Headers mirror DEFAULT_UPLOADER_FIELDS_CONFIG
+(SEA, RAIL, TRUCK, DROPP, POINTS, SERVICES, SYNONYMS) plus the optional
+CONTAINERS sheet, which the endpoint reads only when containers_ws_name
+is passed; unused sheets contain only a header row. Headers mirror
+DEFAULT_UPLOADER_FIELDS_CONFIG
 in Python/apps/shared/models/upoader_fields_config.py exactly. The
 scenario matrix lives in README.md next to this file.
 """
@@ -85,6 +87,10 @@ GUARD_FIELDS: list[tuple[str, str]] = [
 POINTS_HEADERS = ["city", "country", "RU_city", "RU_country"]
 SERVICES_HEADERS = ["Столбец", "Название", "Короткое описание", "Включение"]
 SYNONYMS_HEADERS = ["origin", "lang", "type", "variant1", "variant2", "variant3"]
+CONTAINERS_HEADERS = ["size", "type", "weight_from", "weight_to", "name"]
+# The custom row exists so the API test can prove the optional CONTAINERS
+# sheet was applied; its 28-32t range overlaps no price bucket.
+CUSTOM_CONTAINER_ROW: list[CellValue] = [20, "DC", 28, 32, "Xlsx Custom 20DC"]
 
 
 def _sheet(fields: list[tuple[str, str]], rows: list[Row]) -> SheetSpec:
@@ -137,6 +143,20 @@ def _mini_services() -> SheetSpec:
 
 def _empty_synonyms() -> SheetSpec:
     return _raw_sheet(SYNONYMS_HEADERS, [])
+
+
+def _empty_containers() -> SheetSpec:
+    return _raw_sheet(CONTAINERS_HEADERS, [])
+
+
+def _containers_sheet() -> SheetSpec:
+    return _raw_sheet(CONTAINERS_HEADERS, [
+        [20, "DC", 0, 24, "20DC≤24t"],
+        [20, "DC", 24, 28, "20DC 24-28t"],
+        [40, "DC", 0, 28, "40DC≤28t"],
+        [40, "HC", 0, 28, "40HC≤28t"],
+        CUSTOM_CONTAINER_ROW,
+    ])
 
 
 def build_basic() -> dict[str, SheetSpec]:
@@ -208,6 +228,7 @@ def build_basic() -> dict[str, SheetSpec]:
         "POINTS": _points_sheet(ALL_POINTS),
         "SERVICES": _basic_services(),
         "SYNONYMS": synonyms,
+        "CONTAINERS": _containers_sheet(),
     }
 
 
@@ -264,6 +285,7 @@ def build_dates_and_prices() -> dict[str, SheetSpec]:
         "POINTS": _points_sheet(ALL_POINTS),
         "SERVICES": _mini_services(),
         "SYNONYMS": _empty_synonyms(),
+        "CONTAINERS": _empty_containers(),
     }
 
 
@@ -323,6 +345,7 @@ def build_warnings() -> dict[str, SheetSpec]:
         "POINTS": _points_sheet(points),
         "SERVICES": _mini_services(),
         "SYNONYMS": synonyms,
+        "CONTAINERS": _empty_containers(),
     }
 
 
@@ -335,6 +358,7 @@ def _headers_only_workbook(points: list[tuple[str, str, str, str]]) -> dict[str,
         "POINTS": _points_sheet(points),
         "SERVICES": _raw_sheet(SERVICES_HEADERS, []),
         "SYNONYMS": _empty_synonyms(),
+        "CONTAINERS": _empty_containers(),
     }
 
 
@@ -413,7 +437,7 @@ WORKBOOK_BUILDERS: dict[str, Any] = {
     "09-empty-rail.xlsx": build_empty_rail,
 }
 
-SHEET_ORDER = ["SEA", "RAIL", "TRUCK", "DROPP", "POINTS", "SERVICES", "SYNONYMS"]
+SHEET_ORDER = ["SEA", "RAIL", "TRUCK", "DROPP", "POINTS", "SERVICES", "SYNONYMS", "CONTAINERS"]
 
 
 def write_workbook(path: Path, sheets: dict[str, SheetSpec]) -> None:
