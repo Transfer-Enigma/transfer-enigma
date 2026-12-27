@@ -1,3 +1,5 @@
+from typing import Any, Literal
+
 from pydantic import BaseModel
 
 UPLOADER_FIELDS_CONFIG_SETTING_GROUP = "data-import"
@@ -62,6 +64,79 @@ DEFAULT_UPLOADER_FIELDS_CONFIG: dict[str, str] = {
 }
 
 
+class ContainerPriceColumn(BaseModel):
+    leg: Literal["sea", "rail", "truck"]
+    price_field: str
+    currency_field: str
+    container: tuple[int, str, int, int]
+    default_currency: str
+
+
+DEFAULT_CONTAINER_PRICE_COLUMNS: list[ContainerPriceColumn] = [
+    ContainerPriceColumn(
+        leg="sea", price_field="sea_20dc", currency_field="sea_20dc_currency",
+        container=(20, "DC", 0, 24), default_currency="USD",
+    ),
+    ContainerPriceColumn(
+        leg="sea", price_field="sea_40dc", currency_field="sea_40dc_currency",
+        container=(40, "DC", 0, 28), default_currency="USD",
+    ),
+    ContainerPriceColumn(
+        leg="sea", price_field="sea_40hc", currency_field="sea_40hc_currency",
+        container=(40, "HC", 0, 28), default_currency="USD",
+    ),
+    ContainerPriceColumn(
+        leg="rail", price_field="rail_20dc24t", currency_field="rail_20dc24t_currency",
+        container=(20, "DC", 0, 24), default_currency="РУБ",
+    ),
+    ContainerPriceColumn(
+        leg="rail", price_field="rail_20dc28t", currency_field="rail_20dc28t_currency",
+        container=(20, "DC", 24, 28), default_currency="РУБ",
+    ),
+    ContainerPriceColumn(
+        leg="rail", price_field="rail_40dc", currency_field="rail_40dc_currency",
+        container=(40, "DC", 0, 28), default_currency="РУБ",
+    ),
+    ContainerPriceColumn(
+        leg="rail", price_field="rail_40hc", currency_field="rail_40hc_currency",
+        container=(40, "HC", 0, 28), default_currency="РУБ",
+    ),
+    ContainerPriceColumn(
+        leg="truck", price_field="truck_20dc", currency_field="truck_20dc_currency",
+        container=(20, "DC", 0, 24), default_currency="РУБ",
+    ),
+    ContainerPriceColumn(
+        leg="truck", price_field="truck_40dc", currency_field="truck_40dc_currency",
+        container=(40, "DC", 0, 28), default_currency="РУБ",
+    ),
+    ContainerPriceColumn(
+        leg="truck", price_field="truck_40hc", currency_field="truck_40hc_currency",
+        container=(40, "HC", 0, 28), default_currency="РУБ",
+    ),
+]
+
+
+def _coerce_container_price_column(entry: Any) -> ContainerPriceColumn:
+    if isinstance(entry, ContainerPriceColumn):
+        return entry
+    if isinstance(entry, dict):
+        return ContainerPriceColumn(**entry)
+    return entry
+
+
+def container_price_columns_for(fields_config: Any) -> list[ContainerPriceColumn]:
+    entries = getattr(fields_config, "container_price_columns", None)
+    if not entries:
+        return list(DEFAULT_CONTAINER_PRICE_COLUMNS)
+    return [_coerce_container_price_column(entry) for entry in entries]
+
+
+def container_price_columns_for_leg(fields_config: Any, leg: str) -> list[ContainerPriceColumn]:
+    return [
+        entry for entry in container_price_columns_for(fields_config) if entry.leg == leg
+    ]
+
+
 class UploaderFieldsConfig(BaseModel):
     # SERVICES
     column_name: str
@@ -104,6 +179,12 @@ class UploaderFieldsConfig(BaseModel):
     truck_20dc_currency: str
     truck_40hc: str
     truck_40hc_currency: str
+    sea_40dc: str = ""
+    sea_40dc_currency: str = ""
+    rail_40dc: str = ""
+    rail_40dc_currency: str = ""
+    truck_40dc: str = ""
+    truck_40dc_currency: str = ""
     drop20: str
     drop40: str
 
@@ -141,8 +222,9 @@ class UploaderFieldsConfig(BaseModel):
         "tao",
         "prr",
     }
-    services_with_container: dict[str, tuple[int, int, int]] = {
-        "guard20_24": (20, 0, 24),
-        "guard20_28": (20, 24, 28),
-        "guard40": (40, 0, 28),
+    services_with_container: dict[str, tuple[int, str, int, int]] = {
+        "guard20_24": (20, "DC", 0, 24),
+        "guard20_28": (20, "DC", 24, 28),
+        "guard40": (40, "HC", 0, 28),
     }
+    container_price_columns: list[ContainerPriceColumn] = list(DEFAULT_CONTAINER_PRICE_COLUMNS)

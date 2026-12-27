@@ -1,6 +1,7 @@
 import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
+from shared.models.container_designation import format_container_designation
 
 
 class CalculateFormRequest(BaseModel):
@@ -12,7 +13,14 @@ class CalculateFormRequest(BaseModel):
     destinationExternalIds: list[str]
 
     cargoWeight: float
-    containerType: int
+    containerType: str
 
     headTruck: bool = False
     tailTruck: bool = False
+
+    @field_validator("containerType", mode="before")
+    @classmethod
+    def _normalize_container_type(cls, value: object) -> object:
+        if isinstance(value, str):
+            return format_container_designation(value)
+        return value

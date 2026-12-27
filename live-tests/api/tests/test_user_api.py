@@ -11,7 +11,7 @@ def _calculate_payload(seeded_data: dict, **overrides: object) -> dict:
         "departureExternalIds": [],
         "destinationExternalIds": [],
         "cargoWeight": 10,
-        "containerType": 20,
+        "containerType": "20DC",
         "headTruck": False,
         "tailTruck": False,
     }

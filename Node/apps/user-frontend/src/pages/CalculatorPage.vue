@@ -64,7 +64,7 @@ if (!dateModel.value) dateModel.value = new Date().toLocaleDateString("en-CA");
 
 const departureIdsModel = ref<IdIsExternal[]>();
 const destinationIdsModel = ref<IdIsExternal[]>();
-const containerTypeModel = ref<string>("20");
+const containerTypeModel = ref<string>("20DC");
 const containerWeightModel = ref<number>();
 const headTruckModel = ref<boolean>(false);
 const tailTruckModel = ref<boolean>(false);

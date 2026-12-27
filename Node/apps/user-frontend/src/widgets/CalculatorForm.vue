@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import type { IContainerCatalog } from "@/interfaces/Container";
 import type { IPoint, IdIsExternal } from "@/interfaces/Point";
 import PointsSelect from "@/widgets/PointsSelect.vue";
 
+import { getContainers } from "@/api_helpers/containers";
 import { getDepartures, getDestinations, getTruckDepartures, getTruckDestinations } from "@/api_helpers/points";
 import { useToast } from "@/composables/useToast";
 import { computed, onMounted, ref, useId, watch } from "vue";
@@ -27,7 +29,48 @@ const departurePoints = ref<IPoint[]>([]);
 const destinationPoints = ref<IPoint[]>([]);
 const truckDeparturePoints = ref<IPoint[]>([]);
 const truckDestinationPoints = ref<IPoint[]>([]);
+const containerCatalog = ref<IContainerCatalog[]>([]);
 const calcForm = ref<HTMLFormElement>();
+
+interface IContainerOption {
+    designation: string;
+    max_weight?: number;
+}
+
+const FALLBACK_CONTAINER_OPTIONS: IContainerOption[] = [
+    { designation: "20DC" },
+    { designation: "40DC" },
+    { designation: "40HC" },
+];
+
+const containerOptions = computed<IContainerOption[]>(() => {
+    const loaded: IContainerOption[] = containerCatalog.value.map(container => ({
+        designation: container.designation,
+        max_weight: container.max_weight,
+    }));
+    const options = loaded.length ? loaded : [...FALLBACK_CONTAINER_OPTIONS];
+    const currentDesignation = containerTypeModel.value?.trim().toUpperCase();
+    if (currentDesignation && !options.some(option => option.designation === currentDesignation))
+        options.push({ designation: currentDesignation });
+    return options;
+});
+
+const selectedContainerOption = computed(() =>
+    containerOptions.value.find(option => option.designation === containerTypeModel.value?.trim().toUpperCase())
+);
+
+const containerMaxWeight = computed(() => selectedContainerOption.value?.max_weight);
+
+const isContainerWeightTooLarge = computed(() =>
+    containerMaxWeight.value !== undefined
+    && containerWeightModel.value !== undefined
+    && containerWeightModel.value !== null
+    && containerWeightModel.value > containerMaxWeight.value
+);
+
+function formatMaxWeight(value: number): string {
+    return Number.isInteger(value) ? String(value) : String(value);
+}
 
 const isInitialLoad = ref(true);
 const isDateChanging = ref(false);
@@ -282,6 +325,14 @@ const isCalculateDisabled = computed(() =>
 );
 
 onMounted(async () => {
+    try {
+        containerCatalog.value = await getContainers();
+    } catch {
+        containerCatalog.value = [];
+    }
+});
+
+onMounted(async () => {
     if (!isDateValid()) {
         isInitialLoad.value = false;
         return;
@@ -401,8 +452,13 @@ onMounted(async () => {
                 required
             >
                 <option selected disabled value="">Выберите тип контейнера</option>
-                <option value="20">20'DC</option>
-                <option value="40">40'HC</option>
+                <option
+                    v-for="option in containerOptions"
+                    :key="option.designation"
+                    :value="option.designation"
+                >
+                    {{ option.designation }}
+                </option>
             </select>
         </div>
 
@@ -412,14 +468,19 @@ onMounted(async () => {
                 <input
                     type="number"
                     class="form-control"
+                    :class="{ 'is-invalid': isContainerWeightTooLarge }"
                     :id="containerWeightInputId"
                     v-model="containerWeightModel"
                     min="1"
                     step="1"
-                    max="28"
+                    :max="containerMaxWeight"
+                    :aria-invalid="isContainerWeightTooLarge ? true : undefined"
                     placeholder="Введите вес груза"
                     required
                 />
+                <div v-if="isContainerWeightTooLarge" class="invalid-feedback">
+                    Максимум {{ formatMaxWeight(containerMaxWeight!) }} т для {{ selectedContainerOption?.designation }}
+                </div>
             </div>
         </div>
 

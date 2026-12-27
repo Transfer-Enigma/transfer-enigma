@@ -58,7 +58,7 @@ def _make_request(
     dep_external=None,
     dest_external=None,
     weight=20000,
-    container_type=20,
+    container_type="20DC",
 ) -> CalculateFormRequest:
     from datetime import date
     return CalculateFormRequest(

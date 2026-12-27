@@ -15,7 +15,6 @@ from services.routes_loading.processor import (
 )
 from shared.exceptions.routes_loading import InvalidRouteConditionException
 from shared.models.upoader_fields_config import DEFAULT_UPLOADER_FIELDS_CONFIG, UploaderFieldsConfig
-from shared.orm.container import ContainerType
 from shared.orm.drop import DropModel
 from shared.orm.route import PriceModel, RouteType, ServicePriceModel
 from sqlalchemy import select
@@ -203,7 +202,7 @@ async def test_load_routes_replaces_price_set(sqlite_session) -> None:
     start_point = PointFactory(city="Alpha")
     end_point = PointFactory(city="Beta", RU_city="Бета")
     container20 = ContainerFactory()
-    container40 = ContainerFactory(size=40, weight_from=0, weight_to=28, name="40HC", type=ContainerType.HC)
+    container40 = ContainerFactory(size=40, weight_from=0, weight_to=28, name="40HC", type="HC")
     existing = RouteFactory(company=company, start_point=start_point, end_point=end_point)
     price20 = PriceFactory(route=existing, container=container20, value=100.0)
     price40 = PriceFactory(route=existing, container=container40, value=200.0)
@@ -226,7 +225,7 @@ async def test_load_routes_inserts_new_container_price_for_existing_route(sqlite
     start_point = PointFactory(city="Alpha")
     end_point = PointFactory(city="Beta", RU_city="Бета")
     container20 = ContainerFactory()
-    container40 = ContainerFactory(size=40, weight_from=0, weight_to=28, name="40HC", type=ContainerType.HC)
+    container40 = ContainerFactory(size=40, weight_from=0, weight_to=28, name="40HC", type="HC")
     existing = RouteFactory(company=company, start_point=start_point, end_point=end_point)
     price20 = PriceFactory(route=existing, container=container20, value=100.0)
     sqlite_session.add_all([company, start_point, end_point, container20, container40, existing, price20])

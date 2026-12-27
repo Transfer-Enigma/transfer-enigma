@@ -1,7 +1,7 @@
 import datetime
 
 from shared.orm.company import CompanyModel
-from shared.orm.container import ContainerModel, ContainerType
+from shared.orm.container import ContainerModel
 from shared.orm.drop import DropModel
 from shared.orm.point import PointModel
 from shared.orm.route import (
@@ -48,7 +48,7 @@ def ContainerFactory(**kwargs) -> ContainerModel:
         "weight_from": 0,
         "weight_to": 28000,
         "name": "20DC",
-        "type": ContainerType.DC,
+        "type": "DC",
     }
     return ContainerModel(**{**defaults, **kwargs})
 

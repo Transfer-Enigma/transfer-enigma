@@ -44,7 +44,8 @@ export function deserializeCalculatorQueryParams(query: Record<string, unknown>)
             params.destinationIds = deserializeIds(query.destinationIds as string);
     }
 
-    if (query.type) params.containerType = query.type;
+    if (query.type)
+        params.containerType = String(query.type).trim().toUpperCase();
 
     if (query.weight) params.containerWeight = Number(query.weight);
 

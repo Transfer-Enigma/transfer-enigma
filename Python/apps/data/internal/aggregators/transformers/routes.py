@@ -15,7 +15,7 @@ def _transform_container_from_orm(price: PriceModel) -> ContainerItem:
     c = price.container
     return ContainerItem(
         id=c.id,
-        type=c.type.value,
+        type=str(c.type).strip().upper(),
         size=c.size,
         weight_from=c.weight_from,
         weight_to=c.weight_to,

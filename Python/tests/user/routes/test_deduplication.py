@@ -4,7 +4,6 @@ from unittest.mock import patch
 import pytest
 from data.internal.aggregators.routes import find_all_paths
 from shared.database import Database
-from shared.orm.container import ContainerType
 from shared.orm.route import ContainerOwner, RouteType
 
 from ...factories import CompanyFactory, ContainerFactory, PointFactory, PriceFactory, RouteFactory
@@ -37,7 +36,7 @@ async def test_find_all_paths_dedup_preserves_distinct_routes(sqlite_db: Databas
         company = CompanyFactory(name="DedupCo")
         point_a = PointFactory(**_unique_point())
         point_b = PointFactory(**_unique_point())
-        container = ContainerFactory(size=20, weight_from=0, weight_to=28000, name="20DC", type=ContainerType.DC)
+        container = ContainerFactory(size=20, weight_from=0, weight_to=28000, name="20DC", type="DC")
         session.add_all([company, point_a, point_b, container])
         await session.flush()
 
@@ -86,8 +85,8 @@ async def test_find_all_paths_dedup_multiple_prices(sqlite_db: Database):
         company = CompanyFactory(name="MultiPriceCo")
         point_a = PointFactory(**_unique_point())
         point_b = PointFactory(**_unique_point())
-        container_20 = ContainerFactory(size=20, weight_from=0, weight_to=28000, name="20DC", type=ContainerType.DC)
-        container_40 = ContainerFactory(size=40, weight_from=0, weight_to=28000, name="40DC", type=ContainerType.DC)
+        container_20 = ContainerFactory(size=20, weight_from=0, weight_to=28000, name="20DC", type="DC")
+        container_40 = ContainerFactory(size=40, weight_from=0, weight_to=28000, name="40DC", type="DC")
         session.add_all([company, point_a, point_b, container_20, container_40])
         await session.flush()
 

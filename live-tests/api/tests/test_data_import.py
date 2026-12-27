@@ -19,21 +19,53 @@ FIXTURE_ORIGINS = {
 }
 
 
-def _upload(admin_client: httpx.Client, name: str) -> httpx.Response:
+def _upload(
+    admin_client: httpx.Client, name: str, containers_ws_name: str | None = None
+) -> httpx.Response:
     payload = (DATA_DIR / name).read_bytes()
+    params = {
+        "sea_routes_ws_name": "SEA",
+        "rail_routes_ws_name": "RAIL",
+        "truck_routes_ws_name": "TRUCK",
+        "dropp_routes_ws_name": "DROPP",
+        "points_ws_name": "POINTS",
+        "services_ws_name": "SERVICES",
+        "synonyms_ws_name": "SYNONYMS",
+    }
+    if containers_ws_name is not None:
+        params["containers_ws_name"] = containers_ws_name
     return admin_client.post(
         "/admin/api/data/update-from-gsheets",
-        params={
-            "sea_routes_ws_name": "SEA",
-            "rail_routes_ws_name": "RAIL",
-            "truck_routes_ws_name": "TRUCK",
-            "dropp_routes_ws_name": "DROPP",
-            "points_ws_name": "POINTS",
-            "services_ws_name": "SERVICES",
-            "synonyms_ws_name": "SYNONYMS",
-        },
+        params=params,
         files={"data_file": (name, payload, XLSX_MIME)},
     )
+
+
+def _custom_container(admin_client: httpx.Client) -> dict | None:
+    response = admin_client.get(
+        "/admin/api/db/containers", params={"size": 20, "type": "HC"}
+    )
+    assert response.status_code == 200
+    for container in response.json():
+        if container["weight_from"] == 28 and container["weight_to"] == 32:
+            return container
+    return None
+
+
+def _delete_custom_container(admin_client: httpx.Client) -> None:
+    container = _custom_container(admin_client)
+    if container is not None:
+        with contextlib.suppress(Exception):
+            admin_client.delete(f"/admin/api/db/containers/{container['id']}")
+
+
+def _catalog_entry(admin_client: httpx.Client, designation: str) -> dict | None:
+    response = admin_client.get("/api/v3/containers")
+    assert response.status_code == 200, response.text
+    for entry in response.json():
+        if entry["designation"] == designation:
+            return entry
+    return None
 
 
 def _company_id(admin_client: httpx.Client, company_name: str) -> int | None:
@@ -146,7 +178,7 @@ def test_import_basic_fixture(admin_client: httpx.Client) -> None:
                 "departureExternalIds": [],
                 "destinationExternalIds": [],
                 "cargoWeight": 10,
-                "containerType": 20,
+                "containerType": "20DC",
                 "headTruck": False,
                 "tailTruck": False,
             },
@@ -160,6 +192,32 @@ def test_import_basic_fixture(admin_client: httpx.Client) -> None:
         )
     finally:
         _cleanup(admin_client, companies)
+
+
+def test_import_containers_sheet_is_optional(admin_client: httpx.Client) -> None:
+    companies = ["XLSXSEA", "XLSXRAIL", "XLSXTRUCK"]
+    _cleanup(admin_client, companies)
+    _delete_custom_container(admin_client)
+    try:
+        without_sheet = _upload(admin_client, "01-basic.xlsx")
+        assert without_sheet.status_code == 200, without_sheet.text
+        assert _custom_container(admin_client) is None
+
+        with_sheet = _upload(admin_client, "01-basic.xlsx", containers_ws_name="CONTAINERS")
+        assert with_sheet.status_code == 200, with_sheet.text
+
+        custom = _custom_container(admin_client)
+        assert custom is not None
+        assert custom["name"] == "Xlsx Custom 20HC"
+
+        catalog_entry = _catalog_entry(admin_client, "20HC")
+        assert catalog_entry is not None
+        assert catalog_entry["size"] == 20
+        assert catalog_entry["type"] == "HC"
+        assert catalog_entry["max_weight"] == 32
+    finally:
+        _cleanup(admin_client, companies)
+        _delete_custom_container(admin_client)
 
 
 def test_import_dates_and_prices(admin_client: httpx.Client) -> None:
@@ -195,7 +253,7 @@ def test_import_dates_and_prices(admin_client: httpx.Client) -> None:
         ]
         detail = admin_client.get(f"/admin/api/db/route-segments/{empty_currency[0]['id']}")
         assert detail.status_code == 200, detail.text
-        assert detail.json()["prices"][0]["currency"] == "РУБ"
+        assert detail.json()["prices"][0]["currency"] == "USD"
         negative = [
             route for route in routes
             if route["start_point_id"] == gamma_id and route["end_point_id"] == alpha_id
