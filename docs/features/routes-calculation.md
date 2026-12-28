@@ -114,8 +114,9 @@ most exact-type legs.
 
 Each route collects extra services (security, insurance, etc.), either
 general (all containers) or container-specific. Filtering happens after
-the DB query: only general services and services for the requested
-containers survive.
+the DB query: only general services and services for the container type
+chosen for the route (the exact requested type, or the selected
+alternative type) survive.
 
 Service price states are distinct and never collapsed into each other:
 

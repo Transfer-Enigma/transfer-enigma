@@ -55,6 +55,13 @@ def _matches_route_container(container, size: int, container_type: str) -> bool:
     )
 
 
+def _filter_services(route: RouteResult, size: int, container_type: str) -> None:
+    route.services = [
+        service
+        for service in route.services
+        if _matches_route_container(service.container, size, container_type)
+    ]
+
 
 def _suffixes_of_segment(segment, size: int) -> set[str]:
     return {
@@ -91,6 +98,7 @@ def _uniform_container_copies(
     ]
     present_suffixes = [suffixes for suffixes in suffixes_by_segment if suffixes]
     if not present_suffixes:
+        _filter_services(route, requested_size, requested_type)
         _select_drop(route, requested_size, requested_type)
         return [route]
 
@@ -103,6 +111,7 @@ def _uniform_container_copies(
         for segment in route_copy.segments:
             segment.prices = _prices_for_container(segment.prices, requested_size, suffix)
             segment.container_substituted = not is_exact
+        _filter_services(route_copy, requested_size, suffix)
         _select_drop(route_copy, requested_size, suffix)
         copies.append(route_copy)
     return copies

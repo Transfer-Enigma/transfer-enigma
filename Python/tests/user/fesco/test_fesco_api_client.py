@@ -24,8 +24,16 @@ from data.fesco.api_client.transformers.routes import (
 )
 from data.fesco.cache import containers_parts, routes_parts
 from services.cache.backend import CacheBackend
+from services.routes.calculation import prefer_requested_container_prices
 from shared.models.cache import CacheEntity, CachePolicy
-from shared.models.route_entities import ContainerItem
+from shared.models.route_entities import (
+    ContainerItem,
+    DropItem,
+    PriceItem,
+    RouteResult,
+    RouteSegment,
+    ServiceItem,
+)
 
 
 def _fesco_backend(storage, *entities: CacheEntity) -> CacheBackend:
@@ -187,6 +195,29 @@ class TestTransformService:
         result = transform_service(service)
 
         assert result.name == "Simple service"
+
+    def test_service_carries_container_descriptor(self):
+        container = ContainerItem(id="40HC1", size=40, type="HC", weight_from=0, weight_to=28, name="40HC")
+        service = {
+            "SegmentUID": "seg1",
+            "ServiceName": "Handling",
+            "ContPrice": [{"Currency": "USD", "Price": 10.0, "Quantity": 1}],
+        }
+        result = transform_service(service, container)
+
+        assert result is not None
+        assert result.container is container
+        assert "container" not in result.model_dump()
+
+        grouped = transform_service(
+            {
+                "group": True,
+                "items": [service],
+            },
+            container,
+        )
+        assert grouped is not None
+        assert grouped.container is container
 
 
 # ============================================================
@@ -362,6 +393,8 @@ class TestTransformRoute:
         assert len(result.services) == 1
         assert result.services[0].name == "Insurance"
         assert result.services[0].price == 50.0
+        assert result.services[0].container is result.segments[0].prices[0].container
+        assert "container" not in result.services[0].model_dump()
 
     def test_unknown_segment_type(self):
         route = {
@@ -990,6 +1023,106 @@ class TestFindAllPaths:
         assert len(result_list) == 1
         assert result_list[0].segments[0].type == "sea"
         assert result_list[0].segments[0].company == "FESCO"
+
+    @pytest.mark.asyncio
+    async def test_cache_round_trip_preserves_service_and_drop_containers(self):
+        dc_container = ContainerItem(id="dc1", size=40, type="DC", weight_from=0, weight_to=28, name="40DC")
+        hc_container = ContainerItem(id="hc1", size=40, type="HC", weight_from=0, weight_to=28, name="40HC")
+        route = RouteResult(
+            segments=[
+                RouteSegment(
+                    id="s1",
+                    company="FESCO",
+                    type="sea",
+                    effectiveFrom="2024-06-01T00:00:00",
+                    effectiveTo="2024-06-30T00:00:00",
+                    startPointCountry="CN",
+                    startPointName="Shanghai",
+                    endPointCountry="RU",
+                    endPointName="Vladivostok",
+                    prices=[PriceItem(container=dc_container, value=100.0, currency="USD")],
+                )
+            ],
+            services=[ServiceItem(segment_id="s1", name="guard-hc", description="", container=hc_container)],
+            drop=DropItem(price=50.0, conversation_percents=0.0, currency="USD", container=hc_container),
+            drop_off_required=True,
+            drop_options=[
+                DropItem(price=50.0, conversation_percents=0.0, currency="USD", container=hc_container),
+                DropItem(price=60.0, conversation_percents=0.0, currency="USD", container=dc_container),
+            ],
+        )
+        storage = LocalStorage()
+        backend = _fesco_backend(storage, CacheEntity.ROUTES)
+        parts = routes_parts(datetime.date(2024, 6, 15), "dep1", "dest1", ["wte1"])
+
+        await backend.set(*parts, data=[route], dump=True)
+        result = await backend.get(*parts, model=RouteResult)
+
+        assert len(result) == 1
+        assert result[0].drop_off_required is True
+        assert result[0].services[0].container is not None
+        assert result[0].services[0].container.type == "HC"
+        assert result[0].services[0].container.size == 40
+        assert result[0].drop is not None
+        assert result[0].drop.container is not None
+        assert result[0].drop.container.type == "HC"
+        assert [option.price for option in result[0].drop_options] == [50.0, 60.0]
+        option_types = [
+            option.container.type if option.container else None for option in result[0].drop_options
+        ]
+        assert option_types == ["HC", "DC"]
+        assert "container" not in result[0].services[0].model_dump()
+        assert "container" not in result[0].drop.model_dump()
+        assert all("container" not in option.model_dump() for option in result[0].drop_options)
+
+        # Reset it so the DC filtering below is checked without the required-drop exclusion.
+        result[0].drop_off_required = False
+        filtered = prefer_requested_container_prices(result, "40DC")
+
+        assert len(filtered) == 1
+        assert filtered[0].services == []
+        assert filtered[0].drop is not None
+        assert filtered[0].drop.price == 60.0
+        assert filtered[0].drop.container is not None
+        assert filtered[0].drop.container.type == "DC"
+
+    @pytest.mark.asyncio
+    async def test_cache_round_trip_single_route_preserves_drop_options(self):
+        hc_container = ContainerItem(id="hc1", size=40, type="HC", weight_from=0, weight_to=28, name="40HC")
+        route = RouteResult(
+            segments=[
+                RouteSegment(
+                    id="s1",
+                    company="FESCO",
+                    type="sea",
+                    effectiveFrom="2024-06-01T00:00:00",
+                    effectiveTo="2024-06-30T00:00:00",
+                    startPointCountry="CN",
+                    startPointName="Shanghai",
+                    endPointCountry="RU",
+                    endPointName="Vladivostok",
+                    prices=[PriceItem(container=hc_container, value=90.0, currency="USD")],
+                )
+            ],
+            drop=DropItem(price=50.0, conversation_percents=0.0, currency="USD", container=hc_container),
+            drop_off_required=True,
+            drop_options=[
+                DropItem(price=50.0, conversation_percents=0.0, currency="USD", container=hc_container),
+            ],
+        )
+        storage = LocalStorage()
+        backend = _fesco_backend(storage, CacheEntity.ROUTES)
+        parts = routes_parts(datetime.date(2024, 6, 15), "dep1", "dest1", ["wte1"])
+
+        await backend.set(*parts, data=route, dump=True)
+        result = await backend.get(*parts, model=RouteResult, many=False)
+
+        assert isinstance(result, RouteResult)
+        assert result.drop_off_required is True
+        assert [option.price for option in result.drop_options] == [50.0]
+        assert result.drop_options[0].container is not None
+        assert result.drop_options[0].container.type == "HC"
+        assert "container" not in result.drop_options[0].model_dump()
 
     @pytest.mark.asyncio
     async def test_cache_hit_corrupt(self):

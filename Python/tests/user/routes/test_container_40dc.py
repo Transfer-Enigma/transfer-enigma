@@ -239,6 +239,48 @@ def test_prefer_requested_marks_hc_substitution():
     assert route.segments[0].container_substituted is False
 
 
+def test_prefer_exact_dc_filters_hc_service_and_drop():
+    route = RouteResult(
+        segments=[_segment_with_prices([_price("DC", 100.0), _price("HC", 90.0)])],
+        services=[
+            _service_item("guard-hc", "HC"),
+            _service_item("general", None),
+            _service_item("doc-dc", "DC"),
+            _service_item("doc-20dc", "DC", size=20),
+        ],
+        drop=_drop_item("HC"),
+    )
+
+    result = prefer_requested_container_prices([route], "40DC")
+
+    assert len(result) == 1
+    assert [service.name for service in result[0].services] == ["general", "doc-dc"]
+    assert result[0].drop is None
+
+
+def test_prefer_alt_hc_copy_keeps_hc_service_and_drop_filters_dc():
+    route = _route_with_segment_prices([
+        [_price("DC", 100.0), _price("HC", 90.0)],
+        [_price("HC", 110.0)],
+    ])
+    route.services = [
+        _service_item("doc-dc", "DC"),
+        _service_item("guard-hc", "hc"),
+        _service_item("general", None),
+    ]
+    route.drop = _drop_item("HC")
+
+    result = prefer_requested_container_prices([route], "40DC")
+
+    assert len(result) == 1
+    assert result[0] is not route
+    assert [service.name for service in result[0].services] == ["guard-hc", "general"]
+    assert result[0].drop is not None
+    assert result[0].drop.price == 50.0
+    assert [service.name for service in route.services] == ["doc-dc", "guard-hc", "general"]
+    assert route.drop is not None
+
+
 def test_prefer_exact_dc_prefers_copy_with_dc_drop_over_earlier_hc_drop():
     hc_drop_route = RouteResult(
         segments=[_segment_with_prices([_price("DC", 100.0)])],
@@ -879,6 +921,76 @@ async def test_40dc_request_returns_hc_only_route_with_guard_and_drop(sqlite_db:
 
 
 @pytest.mark.asyncio
+async def test_40dc_exact_dc_request_excludes_route_when_only_hc_drop_exists(sqlite_db: Database):
+    async with sqlite_db.session_context() as session:
+        company = CompanyFactory(name="ExactDcCo")
+        point_a = PointFactory(city="AlphaExact", RU_city="АльфаТочн")
+        point_mid = PointFactory(city="MidExact", RU_city="МидТочн")
+        point_b = PointFactory(city="BetaExact", RU_city="БетаТочн")
+        dc40 = ContainerFactory(
+            size=40, type="DC", weight_from=0, weight_to=28, name="40DC≤28t"
+        )
+        hc40 = ContainerFactory(
+            size=40, type="HC", weight_from=0, weight_to=28, name="40HC≤28t"
+        )
+        session.add_all([company, point_a, point_mid, point_b, dc40, hc40])
+        await session.flush()
+
+        sea_route = RouteFactory(
+            company_id=company.id,
+            start_point_id=point_a.id,
+            end_point_id=point_mid.id,
+            type=RouteType.SEA,
+            container_owner=ContainerOwner.COC,
+            is_through=False,
+        )
+        rail_route = RouteFactory(
+            company_id=company.id,
+            start_point_id=point_mid.id,
+            end_point_id=point_b.id,
+            type=RouteType.RAIL,
+            container_owner=ContainerOwner.COC,
+            is_through=False,
+        )
+        session.add_all([sea_route, rail_route])
+        await session.flush()
+
+        session.add_all([
+            PriceFactory(route_id=sea_route.id, container_id=dc40.id, value=180.0),
+            PriceFactory(route_id=rail_route.id, container_id=dc40.id, value=90.0),
+        ])
+        await session.flush()
+
+        guard = ServiceFactory(name="guardExact", internal_name="guardExact")
+        general = ServiceFactory(name="generalExact", internal_name="generalExact")
+        session.add_all([guard, general])
+        await session.flush()
+        session.add(ServicePriceFactory(
+            route_id=sea_route.id, service_id=guard.id, container_id=hc40.id, price=10.0,
+        ))
+        session.add(ServicePriceFactory(
+            route_id=sea_route.id, service_id=general.id, container_id=None, price=5.0,
+        ))
+        session.add(DropFactory(
+            company_id=company.id,
+            container_id=hc40.id,
+            start_point_id=point_mid.id,
+            end_point_id=point_b.id,
+            price=50.0,
+        ))
+        await session.commit()
+
+    with (
+        patch("data.internal.aggregators.containers.get_database", return_value=sqlite_db),
+        patch("data.internal.aggregators.routes.get_database", return_value=sqlite_db),
+    ):
+        routes = list(await _get_routes(
+            aggregators, datetime.date(2024, 6, 15), point_a.id, point_b.id, 20, "40DC",
+        ))
+
+    assert routes == []
+
+
 @pytest.mark.asyncio
 async def test_40dc_embedded_drop_off_route_is_returned_without_drop_row(sqlite_db: Database):
     async with sqlite_db.session_context() as session:
