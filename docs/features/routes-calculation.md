@@ -52,37 +52,63 @@ pair is compatible only if:
 
 ## Drop-off
 
-A combined Sea+Rail route is shown **only if** drop-off information exists
-(bugs #131, #132), by one of:
+A combined Sea+Rail route is shown **only if** either:
 
-1. Embedded: `dropp_off_point_id` is set on the sea route, or
-2. Found in the `drop` table.
+1. Embedded: `dropp_off_point_id` is set on the sea route (the drop-off is
+   included in the sea tariff), or
+2. Found in the `drop` table **with the container type chosen for the
+   route** (bugs #131, #132).
 
-Neither: the combined route is not returned at all.
+Neither: the combined route is not returned at all. A route whose only
+drop-off rows are bound to another container type is not returned for
+the requested type; when that other type covers every segment, the
+route is returned as its substituted copy instead.
 
 A `drop` row matches when: its company is the sea carrier, its points are
 the rail leg's start and end, its container is the priced container, and
 the requested date falls inside `effective_from` to `effective_to` (the
 drop need not cover the whole validity of the routes).
 
+The loader currently creates drop-off rows only for the 20DC buckets and
+40HC, so exact-40DC Sea+Rail routes will appear only after a 40DC
+drop-off column is added to the sheet (substituted HC copies are
+unaffected).
+
 ## Container filtering
 
 The user picks a free-form container designation (size plus a suffix of
 up to six letters/digits, e.g. `20DC`, `20HC` or `45RF`; size-only values
 `20`/`40` are not accepted) and a cargo weight.
-Containers whose size and type match and whose weight range contains
+Containers whose size matches and whose weight range contains
 the weight are candidates. Prices are looked up per container; a route
 without a price for the requested container is not returned.
 
-For a `40DC` request both DC and HC containers are candidates, so an
-HC-only route still matches after a 40DC container enters the catalog
-(and its HC guard service and drop-off stay matched). Per segment,
-exact-type prices win when present; when only HC prices exist the
-segment is marked `container_substituted` so the card (and the letter)
-can show the requested and actual types separately. The substitution
-label is only set for this `40DC` to HC fallback. FESCO fetches each
+For any request, containers of the requested size with any type
+suffix are candidates, so a route priced only for another same-size
+type still matches after the requested type enters the catalog (and
+its alternative-type guard service and drop-off stay matched). The
+container type is chosen once per route, not per segment: if any
+segment has no exact-type price but has same-size prices of another
+type, the route survives only when an alternative type is present on
+every segment that has same-size prices — then a separate substituted copy is emitted for each
+such alternative type (copies are ordered alphabetically by suffix
+only for deterministic output), keeping only that type's prices on
+every segment (exact prices are discarded) and marking every segment
+`container_substituted` so the card (and the letter) can show the
+requested and actual types separately; if no alternative type covers
+every such segment, the whole route is dropped. A segment with no
+same-size price (priceless, or priced only for another size) does not
+block a type: it stays priceless in every copy. Services and the drop-off
+follow the chosen type: general services stay, while services and a
+drop-off bound to another container type are dropped. When no segment
+needs an alternative, exact-type prices win on each segment and the route
+carries no substitution label; a fully exact copy also suppresses
+alternative copies of the same route while it is viable (its required
+drop-off, if any, matches the requested type). The substitution label is only
+set for this same-size alternative fallback. FESCO fetches each
 container type separately, so duplicate offers for the same segments
-are collapsed there, keeping the copy with the most exact-type legs.
+are collapsed there per alternative type, keeping the copy with the
+most exact-type legs.
 
 ## Services
 
@@ -113,7 +139,14 @@ existing rule that the percentage applies only to non-rouble prices.
 ## Deduplication and expired routes
 
 - The same route can be produced many times (price x service combinations);
-  results collapse by route id, first occurrence wins.
+  results collapse by route key. Within a key, viable fully exact copies
+  win over alternative copies: if any exist (a required drop-off counts
+  as part of viability), the single best exact copy survives, otherwise
+  the best viable copy for each alternative suffix survives. Best is
+  ranked by a drop-off matching the chosen container type, then by the
+  number of exact-priced segments, then by earliest occurrence.
+  Passthrough copies without any same-size price survive only when no
+  viable exact or alternative copy of the same route exists.
 - A route whose validity already ended is still returned, flagged as
   possibly invalid; if any segment of a combined route is expired, the
   whole route is flagged.

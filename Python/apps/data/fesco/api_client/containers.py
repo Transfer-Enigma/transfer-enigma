@@ -47,13 +47,8 @@ async def _fetch_containers(date: datetime.date, departure_id: str, destination_
     return transform_containers(data_to.get("data"))
 
 
-def _container_type(container) -> str:
-    value = getattr(container.type, "value", container.type)
-    return str(value).strip().upper()
-
-
 def search_container_ids(containers: list, weight: int, container_type: str):
-    size, requested_type = parse_container_designation(container_type)
+    size, _requested_type = parse_container_designation(container_type)
     candidates = [
         container
         for container in containers
@@ -61,7 +56,5 @@ def search_container_ids(containers: list, weight: int, container_type: str):
         and (not container.weight_to or container.weight_from <= weight <= container.weight_to)
     ]
 
-    # 40DC searches both pools; duplicate offers are collapsed later in prefer_requested_container_prices.
-    allowed_types = {requested_type, "HC"} if (size, requested_type) == (40, "DC") else {requested_type}
-    pool = [c for c in candidates if _container_type(c) in allowed_types]
-    return [c.id for c in pool]
+    # Every same-size type is a candidate; duplicate offers are collapsed later in prefer_requested_container_prices.
+    return [c.id for c in candidates]

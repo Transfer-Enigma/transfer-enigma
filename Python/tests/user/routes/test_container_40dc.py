@@ -19,7 +19,14 @@ from shared.models.container_designation import (
     normalize_container_suffix,
     parse_container_designation,
 )
-from shared.models.route_entities import ContainerItem, PriceItem, RouteResult, RouteSegment
+from shared.models.route_entities import (
+    ContainerItem,
+    DropItem,
+    PriceItem,
+    RouteResult,
+    RouteSegment,
+    ServiceItem,
+)
 from shared.models.upoader_fields_config import DEFAULT_UPLOADER_FIELDS_CONFIG, UploaderFieldsConfig
 from shared.orm.container import ContainerModel
 from shared.orm.route import ContainerOwner, RouteType
@@ -103,10 +110,51 @@ def test_internal_search_falls_back_to_hc_for_40dc():
     assert internal_search(containers, 20, "40DC") == [2]
 
 
-def test_internal_search_no_fallback_for_other_types():
-    containers = [SimpleNamespace(id=2, size=40, type="HC", weight_from=0, weight_to=28)]
-    assert internal_search(containers, 20, "20DC") == []
-    assert internal_search(containers, 20, "40HC") == [2]
+@pytest.mark.parametrize("size", [20, 45])
+def test_search_returns_both_pools_for_dc_of_any_size(size):
+    internal_containers = [
+        SimpleNamespace(id=1, size=size, type="DC", weight_from=0, weight_to=28),
+        SimpleNamespace(id=2, size=size, type="HC", weight_from=0, weight_to=28),
+    ]
+    assert internal_search(internal_containers, 20, f"{size}DC") == [1, 2]
+    assert internal_search(internal_containers[1:], 20, f"{size}DC") == [2]
+
+    fesco_containers = [
+        ContainerItem(id="dc", size=size, type="DC", weight_from=0, weight_to=28, name=f"{size}DC"),
+        ContainerItem(id="hc", size=size, type="HC", weight_from=0, weight_to=28, name=f"{size}HC"),
+    ]
+    assert fesco_search(fesco_containers, 20, f"{size}DC") == ["dc", "hc"]
+    assert fesco_search(fesco_containers[1:], 20, f"{size}DC") == ["hc"]
+
+
+def test_search_returns_all_same_size_types():
+    internal_containers = [
+        SimpleNamespace(id=1, size=40, type="DC", weight_from=0, weight_to=28),
+        SimpleNamespace(id=2, size=40, type="HC", weight_from=0, weight_to=28),
+        SimpleNamespace(id=3, size=40, type="RF", weight_from=0, weight_to=28),
+    ]
+    assert internal_search(internal_containers, 20, "40HC") == [1, 2, 3]
+    assert internal_search(internal_containers, 20, "40RF") == [1, 2, 3]
+    assert internal_search(internal_containers, 20, "20HC") == []
+
+    fesco_containers = [
+        ContainerItem(id="dc", size=40, type="DC", weight_from=0, weight_to=28, name="40DC"),
+        ContainerItem(id="hc", size=40, type="HC", weight_from=0, weight_to=28, name="40HC"),
+        ContainerItem(id="rf", size=40, type="RF", weight_from=0, weight_to=28, name="40RF"),
+    ]
+    assert fesco_search(fesco_containers, 20, "40HC") == ["dc", "hc", "rf"]
+    assert fesco_search(fesco_containers, 20, "40RF") == ["dc", "hc", "rf"]
+
+
+def test_internal_search_applies_weight_bucket_inside_each_type_group():
+    containers = [
+        SimpleNamespace(id=1, size=40, type="DC", weight_from=0, weight_to=24),
+        SimpleNamespace(id=2, size=40, type="DC", weight_from=24, weight_to=28),
+        SimpleNamespace(id=3, size=40, type="HC", weight_from=24, weight_to=28),
+        SimpleNamespace(id=4, size=40, type="RF", weight_from=0, weight_to=24),
+    ]
+
+    assert internal_search(containers, 24, "40RF") == [1, 3, 4]
 
 
 def test_fesco_search_prefers_exact_and_falls_back():
@@ -116,12 +164,12 @@ def test_fesco_search_prefers_exact_and_falls_back():
     ]
     assert fesco_search(containers, 20, "40DC") == ["dc", "hc"]
     assert fesco_search(containers[1:], 20, "40DC") == ["hc"]
-    assert fesco_search(containers, 20, "20DC") == []
+    assert fesco_search(containers, 20, "40RF") == ["dc", "hc"]
 
 
-def _segment_with_prices(prices: list[PriceItem]) -> RouteSegment:
+def _segment_with_prices(prices: list[PriceItem], segment_id: int = 1) -> RouteSegment:
     return RouteSegment(
-        id=1,
+        id=segment_id,
         company="Co",
         type="SEA",
         effectiveFrom=datetime.date(2024, 1, 1),
@@ -134,20 +182,47 @@ def _segment_with_prices(prices: list[PriceItem]) -> RouteSegment:
     )
 
 
-def _price(container_type: str, value: float) -> PriceItem:
+def _price(container_type: str, value: float, size: int = 40) -> PriceItem:
     return PriceItem(
-        container=ContainerItem(id=1, type=container_type, size=40, name=f"40{container_type}"),
+        container=ContainerItem(id=1, type=container_type, size=size, name=f"{size}{container_type}"),
         value=value,
         currency="USD",
+    )
+
+
+def _service_item(name: str, container_type: str | None, size: int = 40) -> ServiceItem:
+    container = None
+    if container_type is not None:
+        container = ContainerItem(id=1, type=container_type, size=size, name=f"{size}{container_type}")
+    return ServiceItem(segment_id=1, name=name, description="", container=container)
+
+
+def _drop_item(container_type: str | None, size: int = 40) -> DropItem:
+    container = None
+    if container_type is not None:
+        container = ContainerItem(id=1, type=container_type, size=size, name=f"{size}{container_type}")
+    return DropItem(price=50.0, conversation_percents=0.0, currency="USD", container=container)
+
+
+def _route_with_segment_prices(
+    prices_by_segment: list[list[PriceItem]],
+    first_segment_id: int = 1,
+) -> RouteResult:
+    return RouteResult(
+        segments=[
+            _segment_with_prices(prices, segment_id=first_segment_id + index)
+            for index, prices in enumerate(prices_by_segment)
+        ]
     )
 
 
 def test_prefer_requested_keeps_exact_dc_price():
     route = RouteResult(segments=[_segment_with_prices([_price("DC", 100.0), _price("HC", 90.0)])])
 
-    prefer_requested_container_prices([route], "40DC")
+    result = prefer_requested_container_prices([route], "40DC")
 
-    segment = route.segments[0]
+    assert len(result) == 1
+    segment = result[0].segments[0]
     assert [p.value for p in segment.prices] == [100.0]
     assert segment.container_substituted is False
 
@@ -155,15 +230,125 @@ def test_prefer_requested_keeps_exact_dc_price():
 def test_prefer_requested_marks_hc_substitution():
     route = RouteResult(segments=[_segment_with_prices([_price("HC", 90.0)])])
 
-    prefer_requested_container_prices([route], "40DC")
+    result = prefer_requested_container_prices([route], "40DC")
 
-    segment = route.segments[0]
+    assert len(result) == 1
+    segment = result[0].segments[0]
     assert [p.value for p in segment.prices] == [90.0]
     assert segment.container_substituted is True
+    assert route.segments[0].container_substituted is False
 
 
-def test_prefer_requested_only_marks_40dc_hc_substitution():
+def test_prefer_exact_dc_prefers_copy_with_dc_drop_over_earlier_hc_drop():
+    hc_drop_route = RouteResult(
+        segments=[_segment_with_prices([_price("DC", 100.0)])],
+        drop=DropItem(price=50.0, conversation_percents=0.0, currency="USD", container=_drop_item("HC").container),
+        drop_off_required=True,
+    )
+    dc_drop_route = RouteResult(
+        segments=[_segment_with_prices([_price("DC", 100.0)])],
+        drop=DropItem(price=60.0, conversation_percents=0.0, currency="USD", container=_drop_item("DC").container),
+        drop_off_required=True,
+    )
+
+    result = prefer_requested_container_prices([hc_drop_route, dc_drop_route], "40DC")
+
+    assert result == [dc_drop_route]
+    assert result[0].drop is not None
+    assert result[0].drop.price == 60.0
+    assert result[0].drop.container is not None
+    assert result[0].drop.container.type == "DC"
+
+
+def test_prefer_exact_dc_prefers_copy_with_dc_drop_over_later_hc_drop():
+    dc_drop_route = RouteResult(
+        segments=[_segment_with_prices([_price("DC", 100.0)])],
+        drop=DropItem(price=60.0, conversation_percents=0.0, currency="USD", container=_drop_item("DC").container),
+        drop_off_required=True,
+    )
+    hc_drop_route = RouteResult(
+        segments=[_segment_with_prices([_price("DC", 100.0)])],
+        drop=DropItem(price=50.0, conversation_percents=0.0, currency="USD", container=_drop_item("HC").container),
+        drop_off_required=True,
+    )
+
+    result = prefer_requested_container_prices([dc_drop_route, hc_drop_route], "40DC")
+
+    assert result == [dc_drop_route]
+    assert result[0].drop is not None
+    assert result[0].drop.price == 60.0
+
+
+def test_prefer_alt_hc_copies_prefer_copy_with_hc_drop():
+    dc_drop_route = RouteResult(
+        segments=[_segment_with_prices([_price("HC", 90.0)])],
+        drop=_drop_item("DC"),
+    )
+    hc_drop_route = RouteResult(
+        segments=[_segment_with_prices([_price("HC", 90.0)])],
+        drop=DropItem(price=70.0, conversation_percents=0.0, currency="USD", container=_drop_item("HC").container),
+    )
+
+    result = prefer_requested_container_prices([dc_drop_route, hc_drop_route], "40DC")
+
+    assert len(result) == 1
+    assert result[0].drop is not None
+    assert result[0].drop.price == 70.0
+    assert result[0].drop.container is not None
+    assert result[0].drop.container.type == "HC"
+
+
+def test_prefer_direct_route_without_drop_off_is_kept():
     route = RouteResult(segments=[_segment_with_prices([_price("DC", 100.0)])])
+
+    result = prefer_requested_container_prices([route], "40DC")
+
+    assert result == [route]
+    assert route.drop is None
+    assert route.drop_off_required is False
+
+
+def test_prefer_required_drop_of_other_type_excludes_exact_dc_route():
+    route = RouteResult(
+        segments=[_segment_with_prices([_price("DC", 100.0)])],
+        drop=_drop_item("HC"),
+        drop_off_required=True,
+    )
+
+    result = prefer_requested_container_prices([route], "40DC")
+
+    assert result == []
+
+
+def test_prefer_alt_hc_copy_with_required_hc_drop_is_kept():
+    route = _route_with_segment_prices([
+        [_price("DC", 100.0), _price("HC", 90.0)],
+        [_price("HC", 110.0)],
+    ])
+    route.drop = _drop_item("HC")
+    route.drop_off_required = True
+
+    result = prefer_requested_container_prices([route], "40DC")
+
+    assert len(result) == 1
+    assert result[0].drop is not None
+
+
+def test_prefer_alt_hc_copy_with_only_dc_drop_and_required_drop_is_excluded():
+    route = _route_with_segment_prices([
+        [_price("DC", 100.0), _price("HC", 90.0)],
+        [_price("HC", 110.0)],
+    ])
+    route.drop = _drop_item("DC")
+    route.drop_off_required = True
+
+    result = prefer_requested_container_prices([route], "40DC")
+
+    assert result == []
+
+
+def test_prefer_requested_no_substitution_label_without_same_size_alternative():
+    route = RouteResult(segments=[_segment_with_prices([_price("DC", 100.0, size=20)])])
 
     prefer_requested_container_prices([route], "40HC")
 
@@ -183,6 +368,312 @@ def test_prefer_requested_deduplicates_fesco_dc_hc_pair():
     assert routes == [dc_route]
     assert [p.value for p in dc_route.segments[0].prices] == [100.0]
     assert dc_route.segments[0].container_substituted is False
+
+
+def test_prefer_requested_deduplicates_fesco_duplicates_per_alternative():
+    hc_route = RouteResult(segments=[_segment_with_prices([_price("HC", 90.0)])])
+    hc_duplicate = RouteResult(segments=[_segment_with_prices([_price("HC", 95.0)])])
+    dc_route = RouteResult(segments=[_segment_with_prices([_price("DC", 80.0)])])
+    routes = [hc_route, hc_duplicate, dc_route]
+
+    result = prefer_requested_container_prices(routes, "40RF")
+
+    assert len(result) == 2
+    assert [p.value for p in result[0].segments[0].prices] == [90.0]
+    assert result[0].segments[0].prices[0].container.type == "HC"
+    assert result[0].segments[0].container_substituted is True
+    assert [p.value for p in result[1].segments[0].prices] == [80.0]
+    assert result[1].segments[0].prices[0].container.type == "DC"
+    assert result[1].segments[0].container_substituted is True
+    assert routes == result
+
+
+def test_prefer_requested_keeps_empty_segment_as_before():
+    route = RouteResult(segments=[_segment_with_prices([])])
+
+    result = prefer_requested_container_prices([route], "40DC")
+
+    assert result == [route]
+    assert route.segments[0].prices == []
+    assert route.segments[0].container_substituted is False
+
+
+def test_prefer_requested_suppresses_passthrough_copy_when_alternative_copy_exists():
+    passthrough = RouteResult(segments=[_segment_with_prices([_price("DC", 100.0, size=20)])])
+    alternative = RouteResult(segments=[_segment_with_prices([_price("HC", 90.0)])])
+
+    result = prefer_requested_container_prices([passthrough, alternative], "40DC")
+
+    assert len(result) == 1
+    assert [p.value for p in result[0].segments[0].prices] == [90.0]
+    assert result[0].segments[0].prices[0].container.type == "HC"
+    assert result[0].segments[0].container_substituted is True
+
+
+def test_prefer_requested_keeps_route_without_segments():
+    route = RouteResult(segments=[])
+
+    result = prefer_requested_container_prices([route], "40DC")
+
+    assert result == [route]
+
+
+def test_prefer_requested_keeps_segment_without_exact_or_fallback_as_before():
+    route = RouteResult(segments=[_segment_with_prices([_price("DC", 100.0, size=20)])])
+
+    result = prefer_requested_container_prices([route], "40DC")
+
+    assert result == [route]
+    assert [p.value for p in route.segments[0].prices] == [100.0]
+    assert route.segments[0].container_substituted is False
+
+
+def test_prefer_requested_keeps_all_exact_multi_segment_route():
+    route = _route_with_segment_prices([
+        [_price("DC", 100.0)],
+        [_price("DC", 120.0)],
+    ])
+
+    result = prefer_requested_container_prices([route], "40DC")
+
+    assert result == [route]
+    assert [[p.value for p in segment.prices] for segment in route.segments] == [[100.0], [120.0]]
+    assert [segment.container_substituted for segment in route.segments] == [False, False]
+
+
+def test_prefer_requested_exact_wins_on_every_segment_with_both_prices():
+    route = _route_with_segment_prices([
+        [_price("DC", 100.0), _price("HC", 90.0)],
+        [_price("DC", 120.0), _price("HC", 110.0)],
+    ])
+
+    result = prefer_requested_container_prices([route], "40DC")
+
+    assert len(result) == 1
+    assert [[p.value for p in segment.prices] for segment in result[0].segments] == [[100.0], [120.0]]
+    assert [segment.container_substituted for segment in result[0].segments] == [False, False]
+
+
+def test_prefer_requested_uses_hc_on_all_segments_when_fallback_covers_whole_route():
+    route = _route_with_segment_prices([
+        [_price("DC", 100.0), _price("HC", 90.0)],
+        [_price("HC", 110.0)],
+        [_price("DC", 200.0), _price("HC", 190.0)],
+    ])
+
+    result = prefer_requested_container_prices([route], "40DC")
+
+    assert len(result) == 1
+    assert result[0] is not route
+    assert [[p.value for p in segment.prices] for segment in result[0].segments] == [[90.0], [110.0], [190.0]]
+    assert [segment.container_substituted for segment in result[0].segments] == [True, True, True]
+    assert [[p.value for p in segment.prices] for segment in route.segments] == [[100.0, 90.0], [110.0], [200.0, 190.0]]
+
+
+def test_prefer_requested_drops_route_with_fallback_only_and_exact_only_segments():
+    route = _route_with_segment_prices([
+        [_price("HC", 90.0)],
+        [_price("DC", 120.0)],
+    ])
+    routes = [route]
+
+    result = prefer_requested_container_prices(routes, "40DC")
+
+    assert result == []
+    assert routes == []
+
+
+def test_prefer_requested_keeps_alternative_route_with_empty_segment():
+    drop = _drop_item("HC")
+    route = _route_with_segment_prices([
+        [_price("HC", 90.0)],
+        [],
+    ])
+    route.drop = drop
+    route.drop_options = [drop]
+    route.drop_off_required = True
+    routes = [route]
+
+    result = prefer_requested_container_prices(routes, "40DC")
+
+    assert len(result) == 1
+    assert [[p.value for p in segment.prices] for segment in result[0].segments] == [[90.0], []]
+    assert [segment.container_substituted for segment in result[0].segments] == [True, True]
+    assert result[0].drop is not None
+    assert routes == result
+
+
+def test_prefer_requested_other_size_only_segment_is_neutral_for_alternative():
+    route = _route_with_segment_prices([
+        [_price("HC", 90.0)],
+        [_price("DC", 120.0, size=20)],
+    ])
+
+    result = prefer_requested_container_prices([route], "40DC")
+
+    assert len(result) == 1
+    assert [[p.value for p in segment.prices] for segment in result[0].segments] == [[90.0], []]
+    assert [segment.container_substituted for segment in result[0].segments] == [True, True]
+
+
+def test_prefer_exact_route_without_matching_drop_falls_back_to_viable_alternative():
+    hc_drop = _drop_item("HC")
+    route = _route_with_segment_prices([
+        [_price("DC", 100.0), _price("HC", 90.0)],
+        [_price("DC", 120.0), _price("HC", 110.0)],
+    ])
+    route.drop = hc_drop
+    route.drop_options = [hc_drop]
+    route.drop_off_required = True
+
+    result = prefer_requested_container_prices([route], "40DC")
+
+    assert len(result) == 1
+    assert result[0].segments[0].container_substituted is True
+    assert [[p.value for p in segment.prices] for segment in result[0].segments] == [[90.0], [110.0]]
+    assert result[0].drop is not None
+    assert result[0].drop.price == 50.0
+    assert result[0].drop.container is not None
+    assert result[0].drop.container.type == "HC"
+
+
+@pytest.mark.parametrize(
+    ("container_type", "size", "exact_type", "alternative_type"),
+    [
+        ("20DC", 20, "DC", "HC"),
+        ("45DC", 45, "DC", "HC"),
+        ("20HC", 20, "HC", "DC"),
+        ("40HC", 40, "HC", "DC"),
+    ],
+)
+def test_prefer_requested_emits_one_copy_for_the_only_covering_alternative(
+    container_type, size, exact_type, alternative_type
+):
+    route = _route_with_segment_prices([
+        [_price(exact_type, 100.0, size=size), _price(alternative_type, 90.0, size=size)],
+        [_price(alternative_type, 110.0, size=size)],
+        [_price(exact_type, 200.0, size=size), _price(alternative_type, 190.0, size=size)],
+    ])
+
+    result = prefer_requested_container_prices([route], container_type)
+
+    assert len(result) == 1
+    assert result[0] is not route
+    assert [[p.value for p in segment.prices] for segment in result[0].segments] == [[90.0], [110.0], [190.0]]
+    assert [segment.container_substituted for segment in result[0].segments] == [True, True, True]
+    assert all(
+        price.container is not None
+        and price.container.size == size
+        and price.container.type == alternative_type
+        for segment in result[0].segments
+        for price in segment.prices
+    )
+
+
+@pytest.mark.parametrize(
+    ("container_type", "size", "exact_type", "alternative_type"),
+    [
+        ("20DC", 20, "DC", "HC"),
+        ("45DC", 45, "DC", "HC"),
+        ("20HC", 20, "HC", "DC"),
+    ],
+)
+def test_prefer_requested_drops_route_with_alternative_only_and_exact_only_segments(
+    container_type, size, exact_type, alternative_type
+):
+    route = _route_with_segment_prices([
+        [_price(alternative_type, 90.0, size=size)],
+        [_price(exact_type, 120.0, size=size)],
+    ])
+    routes = [route]
+
+    result = prefer_requested_container_prices(routes, container_type)
+
+    assert result == []
+    assert routes == []
+
+
+def test_prefer_requested_rf_emits_copy_per_covering_alternative():
+    route = _route_with_segment_prices([
+        [_price("RF", 1000.0), _price("HC", 90.0), _price("DC", 80.0)],
+        [_price("HC", 120.0), _price("DC", 110.0)],
+    ])
+
+    result = prefer_requested_container_prices([route], "40RF")
+
+    assert len(result) == 2
+    assert [[p.value for p in segment.prices] for segment in result[0].segments] == [[80.0], [110.0]]
+    assert [segment.container_substituted for segment in result[0].segments] == [True, True]
+    assert all(
+        price.container is not None and price.container.type == "DC"
+        for segment in result[0].segments
+        for price in segment.prices
+    )
+    assert [[p.value for p in segment.prices] for segment in result[1].segments] == [[90.0], [120.0]]
+    assert [segment.container_substituted for segment in result[1].segments] == [True, True]
+    assert all(
+        price.container is not None and price.container.type == "HC"
+        for segment in result[1].segments
+        for price in segment.prices
+    )
+
+
+def test_prefer_requested_dc_emits_copy_per_covering_alternative():
+    route = _route_with_segment_prices([
+        [_price("DC", 1000.0), _price("HC", 90.0), _price("RF", 95.0)],
+        [_price("HC", 120.0), _price("RF", 125.0)],
+    ])
+
+    result = prefer_requested_container_prices([route], "40DC")
+
+    assert len(result) == 2
+    assert [[p.value for p in segment.prices] for segment in result[0].segments] == [[90.0], [120.0]]
+    assert all(
+        price.container is not None and price.container.type == "HC"
+        for segment in result[0].segments
+        for price in segment.prices
+    )
+    assert [[p.value for p in segment.prices] for segment in result[1].segments] == [[95.0], [125.0]]
+    assert all(
+        price.container is not None and price.container.type == "RF"
+        for segment in result[1].segments
+        for price in segment.prices
+    )
+    assert all(segment.container_substituted for copy in result for segment in copy.segments)
+
+
+def test_prefer_requested_drops_route_when_alternative_types_differ_per_segment():
+    route = _route_with_segment_prices([
+        [_price("HC", 90.0)],
+        [_price("DC", 110.0)],
+    ])
+    routes = [route]
+
+    result = prefer_requested_container_prices(routes, "40RF")
+
+    assert result == []
+    assert routes == []
+
+
+@pytest.mark.parametrize(
+    ("container_type", "exact_price", "other_price"),
+    [
+        ("20DC", _price("DC", 100.0, size=20), _price("HC", 90.0, size=20)),
+        ("40HC", _price("HC", 100.0), _price("DC", 90.0)),
+        ("20HC", _price("HC", 100.0, size=20), _price("DC", 90.0, size=20)),
+    ],
+)
+def test_prefer_requested_keeps_only_exact_on_every_segment(container_type, exact_price, other_price):
+    route = _route_with_segment_prices([
+        [exact_price, other_price],
+        [exact_price],
+    ])
+
+    result = prefer_requested_container_prices([route], container_type)
+
+    assert result == [route]
+    assert [[p.value for p in segment.prices] for segment in route.segments] == [[100.0], [100.0]]
+    assert [segment.container_substituted for segment in route.segments] == [False, False]
 
 
 def _fields_config() -> SimpleNamespace:
@@ -385,6 +876,179 @@ async def test_40dc_request_returns_hc_only_route_with_guard_and_drop(sqlite_db:
     assert [service.name for service in route.services] == ["guard40"]
     assert route.drop is not None
     assert route.drop.price == 50.0
+
+
+@pytest.mark.asyncio
+@pytest.mark.asyncio
+async def test_40dc_embedded_drop_off_route_is_returned_without_drop_row(sqlite_db: Database):
+    async with sqlite_db.session_context() as session:
+        company = CompanyFactory(name="EmbeddedCo")
+        point_a = PointFactory(city="AlphaEmbedded", RU_city="АльфаВстр")
+        point_mid = PointFactory(city="MidEmbedded", RU_city="МидВстр")
+        point_b = PointFactory(city="BetaEmbedded", RU_city="БетаВстр")
+        dc40 = ContainerFactory(
+            size=40, type="DC", weight_from=0, weight_to=28, name="40DC≤28t"
+        )
+        session.add_all([company, point_a, point_mid, point_b, dc40])
+        await session.flush()
+
+        sea_route = RouteFactory(
+            company_id=company.id,
+            start_point_id=point_a.id,
+            end_point_id=point_mid.id,
+            dropp_off_point_id=point_b.id,
+            type=RouteType.SEA,
+            container_owner=ContainerOwner.COC,
+            is_through=False,
+        )
+        rail_route = RouteFactory(
+            company_id=company.id,
+            start_point_id=point_mid.id,
+            end_point_id=point_b.id,
+            type=RouteType.RAIL,
+            container_owner=ContainerOwner.COC,
+            is_through=False,
+        )
+        session.add_all([sea_route, rail_route])
+        await session.flush()
+
+        session.add_all([
+            PriceFactory(route_id=sea_route.id, container_id=dc40.id, value=180.0),
+            PriceFactory(route_id=rail_route.id, container_id=dc40.id, value=90.0),
+        ])
+        await session.commit()
+
+    with (
+        patch("data.internal.aggregators.containers.get_database", return_value=sqlite_db),
+        patch("data.internal.aggregators.routes.get_database", return_value=sqlite_db),
+    ):
+        routes = list(await _get_routes(
+            aggregators, datetime.date(2024, 6, 15), point_a.id, point_b.id, 20, "40DC",
+        ))
+
+    assert len(routes) == 1
+    assert routes[0].drop is None
+    assert routes[0].drop_off_required is False
+
+
+@pytest.mark.asyncio
+async def test_40dc_exact_dc_request_keeps_dc_drop_when_hc_drop_also_exists(sqlite_db: Database):
+    async with sqlite_db.session_context() as session:
+        company = CompanyFactory(name="TwoDropsCo")
+        point_a = PointFactory(city="AlphaTwoDrops", RU_city="АльфаДва")
+        point_mid = PointFactory(city="MidTwoDrops", RU_city="МидДва")
+        point_b = PointFactory(city="BetaTwoDrops", RU_city="БетаДва")
+        dc40 = ContainerFactory(
+            size=40, type="DC", weight_from=0, weight_to=28, name="40DC≤28t"
+        )
+        hc40 = ContainerFactory(
+            size=40, type="HC", weight_from=0, weight_to=28, name="40HC≤28t"
+        )
+        session.add_all([company, point_a, point_mid, point_b, dc40, hc40])
+        await session.flush()
+
+        sea_route = RouteFactory(
+            company_id=company.id,
+            start_point_id=point_a.id,
+            end_point_id=point_mid.id,
+            type=RouteType.SEA,
+            container_owner=ContainerOwner.COC,
+            is_through=False,
+        )
+        rail_route = RouteFactory(
+            company_id=company.id,
+            start_point_id=point_mid.id,
+            end_point_id=point_b.id,
+            type=RouteType.RAIL,
+            container_owner=ContainerOwner.COC,
+            is_through=False,
+        )
+        session.add_all([sea_route, rail_route])
+        await session.flush()
+
+        session.add_all([
+            PriceFactory(route_id=sea_route.id, container_id=dc40.id, value=180.0),
+            PriceFactory(route_id=rail_route.id, container_id=dc40.id, value=90.0),
+            DropFactory(
+                company_id=company.id,
+                container_id=hc40.id,
+                start_point_id=point_mid.id,
+                end_point_id=point_b.id,
+                price=50.0,
+            ),
+            DropFactory(
+                company_id=company.id,
+                container_id=dc40.id,
+                start_point_id=point_mid.id,
+                end_point_id=point_b.id,
+                price=60.0,
+            ),
+        ])
+        await session.commit()
+
+    with (
+        patch("data.internal.aggregators.containers.get_database", return_value=sqlite_db),
+        patch("data.internal.aggregators.routes.get_database", return_value=sqlite_db),
+    ):
+        routes = list(await _get_routes(
+            aggregators, datetime.date(2024, 6, 15), point_a.id, point_b.id, 20, "40DC",
+        ))
+
+    assert len(routes) == 1
+    assert routes[0].drop is not None
+    assert routes[0].drop.price == 60.0
+
+
+@pytest.mark.asyncio
+async def test_40dc_request_drops_mixed_dc_hc_route(sqlite_db: Database):
+    async with sqlite_db.session_context() as session:
+        company = CompanyFactory(name="MixedCo")
+        point_a = PointFactory(city="AlphaMixed", RU_city="АльфаМикс")
+        point_mid = PointFactory(city="MidMixed", RU_city="МидМикс")
+        point_b = PointFactory(city="BetaMixed", RU_city="БетаМикс")
+        dc40 = ContainerFactory(
+            size=40, type="DC", weight_from=0, weight_to=28, name="40DC≤28t"
+        )
+        hc40 = ContainerFactory(
+            size=40, type="HC", weight_from=0, weight_to=28, name="40HC≤28t"
+        )
+        session.add_all([company, point_a, point_mid, point_b, dc40, hc40])
+        await session.flush()
+
+        sea_route = RouteFactory(
+            company_id=company.id,
+            start_point_id=point_a.id,
+            end_point_id=point_mid.id,
+            type=RouteType.SEA,
+            container_owner=ContainerOwner.COC,
+            is_through=False,
+        )
+        rail_route = RouteFactory(
+            company_id=company.id,
+            start_point_id=point_mid.id,
+            end_point_id=point_b.id,
+            type=RouteType.RAIL,
+            container_owner=ContainerOwner.COC,
+            is_through=False,
+        )
+        session.add_all([sea_route, rail_route])
+        await session.flush()
+
+        session.add_all([
+            PriceFactory(route_id=sea_route.id, container_id=hc40.id, value=180.0),
+            PriceFactory(route_id=rail_route.id, container_id=dc40.id, value=90.0),
+        ])
+        await session.commit()
+
+    with (
+        patch("data.internal.aggregators.containers.get_database", return_value=sqlite_db),
+        patch("data.internal.aggregators.routes.get_database", return_value=sqlite_db),
+    ):
+        routes = list(await _get_routes(
+            aggregators, datetime.date(2024, 6, 15), point_a.id, point_b.id, 20, "40DC",
+        ))
+
+    assert routes == []
 
 
 def _fc_with_40dc() -> UploaderFieldsConfig:
