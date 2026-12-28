@@ -172,7 +172,7 @@ wired into `aggregators/routes.py` (replaced raw SQL builders). Package:
 | File | Exports |
 |---|---|
 | `__init__.py` | `RouteBuilder`, `Segment`, `DropOff` |
-| `expr.py` | `ColumnRef`, `PriceRef`, `Condition`, `Connector` |
+| `expr.py` | `ColumnRef`, `Condition`, `Connector` |
 | `segment.py` | `Segment` |
 | `drop_off.py` | `DropOff` |
 | `builder.py` | `RouteBuilder` |
@@ -192,7 +192,7 @@ wired into `aggregators/routes.py` (replaced raw SQL builders). Package:
   `False`. All route columns are reachable by domain name.
 - `DropOff`: a `drop` table row. `exists()` is `id.not_null()`: asserts
   the joined drop row exists.
-- `PriceRef`: price-table columns for a segment; exposes `.container`.
+
 
 ### RouteBuilder API
 
@@ -215,11 +215,13 @@ Segment management:
 - `copy()`: shallow clone; segments, conditions, and drops copied by value.
 
 `build()` takes no arguments: every call creates fresh aliases (no
-pre-compilation), resolves conditions to SQL, joins segments and their
-prices/services, LEFT JOINs drops, applies type/date/point/company
-filters, orders by `effective_to DESC`, and eager-loads `start_point`,
-`end_point`, `company`, `prices -> container`, `services`. Call
-`.unique()` on the result when `prices` was `contains_eager` loaded.
+pre-compilation), resolves conditions to SQL, joins segments, LEFT
+JOINs drops, applies type/date/point/company filters plus a
+per-segment EXISTS filter requiring a price in the container pool (or
+any price when no pool is set), orders by `effective_to DESC`, and
+eager-loads `start_point`/`end_point`/`company` with joinedload and
+`prices -> container`/`services -> service/container` with
+selectinload, so price rows never multiply route rows.
 
 ### Usage sketch
 

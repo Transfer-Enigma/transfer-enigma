@@ -219,13 +219,53 @@ def build_queries(
     return [q.build() for q in queries]
 
 
+def _collect_route_group(
+    row: list[Base],
+    date: datetime.date,
+    container_ids: list[int],
+    grouped: dict[tuple[int, ...], dict],
+) -> None:
+    has_drop_slot = isinstance(row[-1], DropModel) or row[-1] is None
+    routes: list[RouteModel] = row[:-1] if has_drop_slot else row
+    if not routes:
+        return
+
+    ids = tuple(segment.id for segment in routes)
+    group = grouped.get(ids)
+    if group is None:
+        may_route_be_invalid = False
+        for segment in routes:
+            # TODO: find another way...
+            segment.services = [
+                service for service in segment.services
+                if service.container_id is None or service.container_id in container_ids
+            ]
+
+            if segment.effective_to.date() < date:
+                may_route_be_invalid = True
+                break
+
+        group = {
+            "segments": routes,
+            "drops": {},
+            "may_be_invalid": may_route_be_invalid,
+            "has_drop_slot": has_drop_slot,
+        }
+        grouped[ids] = group
+
+    group["has_drop_slot"] = group["has_drop_slot"] or has_drop_slot
+    if isinstance(row[-1], DropModel):
+        group["drops"].setdefault(row[-1].id, row[-1])
+
+
 def process_results(
     results: list[list[list[Base]] | BaseException],
     date: datetime.date,
     container_ids: list[int],
-) -> list[tuple[list[Base], bool]]:
-    flat_result: list = []
-    seen_ids: set[tuple[int, ...]] = set()
+) -> list[tuple[list[Base], list[DropModel], bool, bool]]:
+    # Rows are grouped by segment ids; every drop-off row joined for the
+    # same route is collected instead of producing a duplicate route.
+    grouped: dict[tuple[int, ...], dict] = {}
 
     for result in results:
         if not result or isinstance(result, BaseException):
@@ -234,32 +274,13 @@ def process_results(
             continue
 
         for row in result:
-            if not row:
-                continue
+            if row:
+                _collect_route_group(row, date, container_ids, grouped)
 
-            routes: list[RouteModel] = row[:-1] if not row[-1] or isinstance(row[-1], DropModel) else row
-
-            ids = tuple(segment.id for segment in routes)
-
-            if ids in seen_ids:
-                continue
-
-            may_route_be_invalid = False
-            for segment in routes:
-                # TODO: find another way...
-                segment.services = [
-                    service for service in segment.services
-                    if service.container_id is None or service.container_id in container_ids
-                ]
-
-                if segment.effective_to.date() < date:
-                    may_route_be_invalid = True
-                    break
-
-            seen_ids.add(ids)
-            flat_result.append((row, may_route_be_invalid))
-
-    return flat_result
+    return [
+        (group["segments"], list(group["drops"].values()), group["may_be_invalid"], group["has_drop_slot"])
+        for group in grouped.values()
+    ]
 
 
 _flags: list[tuple[str, str]] = [

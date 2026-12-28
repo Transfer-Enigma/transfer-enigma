@@ -12,6 +12,7 @@ from shared.orm.route import RouteType
 from ...factories import (
     CompanyFactory,
     ContainerFactory,
+    DropFactory,
     PointFactory,
     PriceFactory,
     RouteFactory,
@@ -235,7 +236,7 @@ def test_internal_service_carries_leg_conversation_percents_and_unknown_price():
     service_price.service = ServiceFactory()
     route.services = [service_price]
 
-    (result,) = transform_routes([([route], False)])
+    (result,) = transform_routes([([route], [], False, False)])
 
     (service,) = result.services
     assert service.price is None
@@ -266,7 +267,7 @@ def _price_with_container(container_id: int, conversation_percents: float):
 
 
 def test_internal_service_without_prices_has_zero_conversation_percents():
-    (result,) = transform_routes([([_route_with_prices([])], False)])
+    (result,) = transform_routes([([_route_with_prices([])], [], False, False)])
 
     (service,) = result.services
     assert service.conversation_percents == 0.0
@@ -277,10 +278,96 @@ def test_internal_service_conversation_percents_pick_lowest_container_price():
         _price_with_container(2, 9.0),
         _price_with_container(1, 2.5),
     ]
-    (result,) = transform_routes([([_route_with_prices(prices)], False)])
+    (result,) = transform_routes([([_route_with_prices(prices)], [], False, False)])
 
     (service,) = result.services
     assert service.conversation_percents == 2.5
+
+
+def test_internal_service_and_drop_carry_container_excluded_from_dump():
+    route = RouteFactory()
+    route.id = 1
+    route.company = CompanyFactory()
+    route.start_point = PointFactory()
+    route.end_point = PointFactory()
+    container = ContainerFactory(size=40, type="hc", weight_from=0, weight_to=28, name="40HC")
+    container.id = 7
+    price = PriceFactory(conversation_percents=2.5, container_id=container.id)
+    price.container = container
+    route.prices = [price]
+
+    guard_price = ServicePriceFactory(price=10.0, currency="USD", container_id=container.id)
+    guard_price.service = ServiceFactory(name="guard40")
+    guard_price.container = container
+    general_price = ServicePriceFactory(price=5.0, currency="USD")
+    general_price.service = ServiceFactory(name="general")
+    general_price.container = None
+    route.services = [guard_price, general_price]
+
+    drop = DropFactory(price=50.0, currency="USD")
+    drop.container = container
+
+    (result,) = transform_routes([([route], [drop], False, True)])
+
+    guard, general = result.services
+    assert guard.container is not None
+    assert guard.container.size == 40
+    assert guard.container.type == "HC"
+    assert general.container is None
+    assert "container" not in guard.model_dump()
+    assert result.drop is not None
+    assert result.drop.container is not None
+    assert result.drop.container.type == "HC"
+    assert "container" not in result.drop.model_dump()
+
+
+def _orm_segment(route_type: RouteType, dropp_off_point_id: int | None = None):
+    route = RouteFactory(type=route_type, dropp_off_point_id=dropp_off_point_id)
+    route.id = 1
+    route.company = CompanyFactory()
+    route.start_point = PointFactory()
+    route.end_point = PointFactory()
+    route.prices = []
+    route.services = []
+    return route
+
+
+def test_direct_route_without_drop_slot_does_not_require_drop_off():
+    (result,) = transform_routes([([_orm_segment(RouteType.RAIL)], [], False, False)])
+
+    assert result.drop is None
+    assert result.drop_off_required is False
+    assert "drop_off_required" not in result.model_dump()
+
+
+def test_sea_rail_with_drop_slot_and_no_embedded_point_requires_drop_off():
+    sea = _orm_segment(RouteType.SEA)
+    rail = _orm_segment(RouteType.RAIL)
+
+    (result,) = transform_routes([([sea, rail], [], False, True)])
+
+    assert result.drop is None
+    assert result.drop_off_required is True
+
+
+def test_sea_rail_with_embedded_drop_off_point_does_not_require_drop_row():
+    sea = _orm_segment(RouteType.SEA, dropp_off_point_id=99)
+    rail = _orm_segment(RouteType.RAIL)
+
+    (result,) = transform_routes([([sea, rail], [], False, True)])
+
+    assert result.drop is None
+    assert result.drop_off_required is False
+
+
+def test_rail_sea_without_drop_slot_does_not_require_drop_off():
+    rail = _orm_segment(RouteType.RAIL)
+    sea = _orm_segment(RouteType.SEA, dropp_off_point_id=99)
+
+    (result,) = transform_routes([([rail, sea], [], False, False)])
+
+    assert result.drop is None
+    assert result.drop_off_required is False
 
 
 def test_fesco_service_included_in_main_price_is_not_mandatory():

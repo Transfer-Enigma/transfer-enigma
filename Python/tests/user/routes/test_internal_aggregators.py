@@ -539,6 +539,43 @@ async def test_find_all_paths_with_dropp_off_point(sqlite_db: Database):
 
 
 @pytest.mark.asyncio
+async def test_find_all_paths_loads_only_pool_container_prices(sqlite_db: Database):
+    async with sqlite_db.session_context() as session:
+        company, point_a, point_b, dc_container = await _seed_basic_data(session)
+        hc_container = ContainerFactory(size=20, weight_from=0, weight_to=28000, name="20HC", type="HC")
+        session.add(hc_container)
+        await session.flush()
+
+        route = RouteFactory(
+            company_id=company.id,
+            start_point_id=point_a.id,
+            end_point_id=point_b.id,
+            type=RouteType.RAIL,
+        )
+        session.add(route)
+        await session.flush()
+        session.add_all([
+            PriceFactory(route_id=route.id, container_id=dc_container.id, value=100.0),
+            PriceFactory(route_id=route.id, container_id=hc_container.id, value=90.0),
+        ])
+        await session.commit()
+
+    with patch("data.internal.aggregators.routes.get_database", return_value=sqlite_db):
+        result = await find_all_paths(
+            date=datetime.date(2024, 6, 15),
+            start_point_id=point_a.id,
+            end_point_id=point_b.id,
+            container_ids=[dc_container.id],
+        )
+
+    routes = list(result)
+    assert len(routes) == 1
+    prices = routes[0].segments[0].prices
+    assert [price.value for price in prices] == [100.0]
+    assert [price.container.type for price in prices if price.container] == ["DC"]
+
+
+@pytest.mark.asyncio
 async def test_find_all_paths_with_services(sqlite_db: Database):
     async with sqlite_db.session_context() as session:
         company, point_a, point_b, container = await _seed_basic_data(session)
@@ -599,6 +636,92 @@ def test_process_results_skips_empty():
         [1],
     )
     assert result == []
+
+
+def test_process_results_groups_rows_by_segments_collecting_drop_offs():
+    sea = RouteFactory(type=RouteType.SEA)
+    sea.id = 1
+    sea.effective_to = datetime.datetime(2025, 12, 31)
+    sea.services = []
+    rail = RouteFactory(type=RouteType.RAIL)
+    rail.id = 2
+    rail.effective_to = datetime.datetime(2025, 12, 31)
+    rail.services = []
+    dc_drop = DropFactory()
+    dc_drop.id = 11
+    hc_drop = DropFactory()
+    hc_drop.id = 12
+
+    result = process_results(
+        [[[sea, rail, dc_drop], [sea, rail, hc_drop], [sea, rail, dc_drop]]],
+        datetime.date(2024, 6, 15),
+        [1, 2],
+    )
+
+    assert len(result) == 1
+    segments, drops, may_route_be_invalid, has_drop_slot = result[0]
+    assert [segment.id for segment in segments] == [1, 2]
+    assert [drop.id for drop in drops] == [dc_drop.id, hc_drop.id]
+    assert may_route_be_invalid is False
+    assert has_drop_slot is True
+
+
+def test_process_results_has_drop_slot_accumulates_across_group_rows():
+    sea = RouteFactory(type=RouteType.SEA)
+    sea.id = 1
+    sea.effective_to = datetime.datetime(2025, 12, 31)
+    sea.services = []
+    rail = RouteFactory(type=RouteType.RAIL)
+    rail.id = 2
+    rail.effective_to = datetime.datetime(2025, 12, 31)
+    rail.services = []
+    dc_drop = DropFactory()
+    dc_drop.id = 11
+
+    result = process_results(
+        [[[sea, rail], [sea, rail, dc_drop]]],
+        datetime.date(2024, 6, 15),
+        [1, 2],
+    )
+
+    assert len(result) == 1
+    _segments, drops, _may_be_invalid, has_drop_slot = result[0]
+    assert [drop.id for drop in drops] == [dc_drop.id]
+    assert has_drop_slot is True
+
+
+@pytest.mark.asyncio
+async def test_find_all_paths_without_container_pool_still_requires_a_price(sqlite_db: Database):
+    async with sqlite_db.session_context() as session:
+        company, point_a, point_b, container = await _seed_basic_data(session)
+
+        priced_route = RouteFactory(
+            company_id=company.id,
+            start_point_id=point_a.id,
+            end_point_id=point_b.id,
+            type=RouteType.RAIL,
+        )
+        priceless_route = RouteFactory(
+            company_id=company.id,
+            start_point_id=point_a.id,
+            end_point_id=point_b.id,
+            type=RouteType.RAIL,
+        )
+        session.add_all([priced_route, priceless_route])
+        await session.flush()
+        session.add(PriceFactory(route_id=priced_route.id, container_id=container.id))
+        await session.commit()
+
+    with patch("data.internal.aggregators.routes.get_database", return_value=sqlite_db):
+        result = await find_all_paths(
+            date=datetime.date(2024, 6, 15),
+            start_point_id=point_a.id,
+            end_point_id=point_b.id,
+            container_ids=[],
+        )
+
+    routes = list(result)
+    assert [route.segments[0].id for route in routes] == [priced_route.id]
 
 
 @pytest.mark.asyncio
