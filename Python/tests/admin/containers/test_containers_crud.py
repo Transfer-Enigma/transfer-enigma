@@ -132,6 +132,28 @@ async def test_delete_container_in_use_is_409(sqlite_session: AsyncSession):
 
 
 @pytest.mark.asyncio
+async def test_delete_container_referenced_twice_is_409(sqlite_session: AsyncSession):
+    container = ContainerFactory(size=40, type="DC", weight_from=0, weight_to=28, name="40DC≤28t")
+    company = CompanyFactory()
+    start_point = PointFactory(city="Alpha")
+    end_point = PointFactory(city="Beta")
+    routes = [
+        RouteFactory(company=company, start_point=start_point, end_point=end_point) for _ in range(2)
+    ]
+    sqlite_session.add_all([container, company, start_point, end_point, *routes])
+    await sqlite_session.flush()
+    sqlite_session.add_all(
+        [PriceFactory(route=route, container=container) for route in routes]
+    )
+    await sqlite_session.flush()
+
+    with pytest.raises(HTTPException) as exc_info:
+        await crud_containers.delete(sqlite_session, container.id)
+
+    assert exc_info.value.status_code == 409
+
+
+@pytest.mark.asyncio
 async def test_delete_unused_container_succeeds(sqlite_session: AsyncSession):
     created = await crud_containers.create(sqlite_session, _payload())
 
