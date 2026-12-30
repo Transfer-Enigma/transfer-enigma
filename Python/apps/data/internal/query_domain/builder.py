@@ -202,8 +202,10 @@ class RouteBuilder:
 
         stmt: Select = select(*seg_aliases, *drop_aliases).select_from(seg_aliases[0])
 
-        # JOIN additional segments (prices are filtered by EXISTS below and
-        # loaded with selectinload, so price rows never multiply route rows)
+        # JOIN additional segments (prices are loaded with selectinload, so
+        # price rows never multiply route rows; without a pool a priced
+        # segment is still required below, with a pool priceless routes
+        # return so the UI can mark the missing base price)
         connections_iter = iter(self._connections)
         for i in range(1, n):
             edge_conds = next(connections_iter)
@@ -240,10 +242,8 @@ class RouteBuilder:
             if self._company_ids is not None:
                 where_conds.append(alias.company_id.in_(self._company_ids))
 
-            price_exists = select(1).where(PriceModel.route_id == alias.id)
-            if self._container_ids:
-                price_exists = price_exists.where(PriceModel.container_id.in_(self._container_ids))
-            where_conds.append(exists(price_exists))
+            if not self._container_ids:
+                where_conds.append(exists(select(1).where(PriceModel.route_id == alias.id)))
 
         for cond in self._global_conditions:
             where_conds.append(self._resolve(cond, alias_map))
