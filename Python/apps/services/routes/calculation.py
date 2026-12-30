@@ -9,6 +9,8 @@ from data.internal import aggregators
 from entrypoints.user.schemas.errors import RouteError
 from entrypoints.user.schemas.form_requests import CalculateFormRequest
 from entrypoints.user.schemas.routes import NormalizedRoutes
+from services.routes.alternatives import fetch_alternative_map
+from services.routes.analogues import apply_service_estimates
 from shared.models.container_designation import parse_container_designation
 from shared.models.route_entities import RouteResult
 
@@ -38,6 +40,10 @@ def _prices_for_container(prices, size: int, container_type: str):
         and price.container.size == size
         and _container_type_suffix(price.container) == container_type
     ]
+
+
+def _priced_segment_count(route: RouteResult) -> int:
+    return sum(1 for segment in route.segments if segment.prices)
 
 
 def _exact_segment_count(route: RouteResult, requested_size: int, requested_type: str) -> int:
@@ -148,10 +154,11 @@ def _route_rank(
     size: int,
     chosen_type: str,
     requested_type: str,
-) -> tuple[bool, int]:
+) -> tuple[bool, int, int]:
     return (
         _drop_matches_chosen_container(route, size, chosen_type),
         _exact_segment_count(route, size, requested_type),
+        _priced_segment_count(route),
     )
 
 
@@ -293,6 +300,8 @@ async def _get_routes(
     *,
     head_truck: bool = False,
     tail_truck: bool = False,
+    with_estimates: bool = False,
+    via_alternative_port: bool = False,
 ) -> Iterable[RouteResult]:
     containers = await modul.get_containers(date, departure, destination)
     container_ids = modul.search_container_ids(
@@ -308,12 +317,30 @@ async def _get_routes(
         head_truck=head_truck,
         tail_truck=tail_truck,
     ))
-    return prefer_requested_container_prices(routes, container_type)
+    routes = prefer_requested_container_prices(routes, container_type)
+    if via_alternative_port:
+        for route in routes:
+            if route.segments:
+                route.segments[-1].arrived_via_alternative_port = True
+    if with_estimates:
+        await apply_service_estimates(routes, date)
+    return routes
 
 
-def _build_calculation_coros(request: CalculateFormRequest):
+def _build_calculation_coros(
+    request: CalculateFormRequest,
+    alternative_map: dict[int, list[int]] | None = None,
+):
     head_truck = request.headTruck
     tail_truck = request.tailTruck
+
+    destinations: list[tuple[int, bool]] = []
+    for destination_id in request.destinationInternalIds:
+        destinations.append((destination_id, False))
+        destinations.extend(
+            (alternative_id, True)
+            for alternative_id in (alternative_map or {}).get(destination_id, [])
+        )
 
     internal_coros = [
         _get_routes(
@@ -325,8 +352,10 @@ def _build_calculation_coros(request: CalculateFormRequest):
             request.containerType,
             head_truck=head_truck,
             tail_truck=tail_truck,
+            with_estimates=True,
+            via_alternative_port=is_alternative,
         )
-        for destination_id in request.destinationInternalIds
+        for destination_id, is_alternative in destinations
         for departure_id in request.departureInternalIds
     ]
     external_coros = [
@@ -347,7 +376,12 @@ def _build_calculation_coros(request: CalculateFormRequest):
 
 
 async def calculate_routes(request: CalculateFormRequest) -> tuple[list[RouteResult], list[RouteError]]:
-    internal_coros, external_coros = _build_calculation_coros(request)
+    alternative_map = (
+        await fetch_alternative_map(request.destinationInternalIds)
+        if request.viaAlternativePorts
+        else {}
+    )
+    internal_coros, external_coros = _build_calculation_coros(request, alternative_map)
 
     logger.info(
         "Calculating routes: %d internal / %d external pairs",
@@ -384,7 +418,12 @@ async def calculate_routes(request: CalculateFormRequest) -> tuple[list[RouteRes
 
 
 async def calculate_routes_stream(request: CalculateFormRequest):
-    internal_coros, external_coros = _build_calculation_coros(request)
+    alternative_map = (
+        await fetch_alternative_map(request.destinationInternalIds)
+        if request.viaAlternativePorts
+        else {}
+    )
+    internal_coros, external_coros = _build_calculation_coros(request, alternative_map)
     source_map = ("internal", "external")
 
     async def _run_tagged(is_external: bool, coro):

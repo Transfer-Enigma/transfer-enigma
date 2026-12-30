@@ -4,6 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from shared.models.container_designation import normalize_container_suffix
 from shared.models.lang import Lang
 from shared.orm import SettingType
+from shared.orm.alternative_port import AlternativePortModel
 from shared.orm.cache_policy import CachePolicyModel
 from shared.orm.company import CompanyModel
 from shared.orm.container import ContainerModel
@@ -187,6 +188,38 @@ class PointSynonymResponse(BaseModel):
             origin=model.origin,
             synonyms=json.loads(model.synonyms),
             apply_mode=model.apply_mode,
+        )
+
+
+# ─── Alternative ports ────────────────────────────────────────────────────────
+
+
+class AlternativePortCreate(BaseModel):
+    point_id: int
+    alternative_point_id: int
+
+
+class AlternativePortUpdate(BaseModel):
+    point_id: int
+    alternative_point_id: int
+
+
+class AlternativePortPatch(BaseModel):
+    point_id: int | None = None
+    alternative_point_id: int | None = None
+
+
+class AlternativePortResponse(BaseModel):
+    id: int  # noqa: A003
+    point_id: int
+    alternative_point_id: int
+
+    @classmethod
+    def from_model(cls, model: AlternativePortModel) -> AlternativePortResponse:
+        return cls(
+            id=model.id,
+            point_id=model.point_id,
+            alternative_point_id=model.alternative_point_id,
         )
 
 

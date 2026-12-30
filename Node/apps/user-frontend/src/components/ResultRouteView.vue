@@ -37,6 +37,18 @@ const allRoutesSelectedSignalRef: Ref<boolean> = inject("allRoutesSelectedSignal
 const isDemoModeActive: Ref<boolean> = inject("isDemoModeActive") || ref(false);
 const routeSelected = ref<boolean>(props.route[1][2]);
 
+const missingLabels = computed((): string[] =>
+    (props.route[1][4] ?? []).map((item) => {
+        if (item === "base_price")
+            return "нет базовой цены";
+        if (item.startsWith("estimate:"))
+            return `оценка по аналогичному маршруту: ${item.slice("estimate:".length)}`;
+        if (item === "alternative_transfer")
+            return "нет цены трансфера до запрошенного порта";
+        return `нет цены услуги: ${item.slice("service:".length)}`;
+    })
+);
+
 let quiteSelect: boolean = false;
 
 watch(routeSelected, (newVal: boolean) => {
@@ -68,6 +80,11 @@ watch(allRoutesSelectedSignalRef, () => (routeSelected.value = allRoutesSelected
             </div>
         </div>
 
+        <div v-if="props.route[1][3] === 'complete'" class="text-muted mb-2">Полный расчёт</div>
+        <div v-else class="alert alert-warning mb-2" role="alert">
+            Неполный расчёт: {{ missingLabels.join("; ") }}
+        </div>
+
         <div class="segments row">
             <div class="segment col-md m-2" :key="i" v-for="(segment, i) in segments">
                 <div class="row">
@@ -82,6 +99,9 @@ watch(allRoutesSelectedSignalRef, () => (routeSelected.value = allRoutesSelected
                             v-else
                             @update:price="([val, priceIndex]) => $emit('update:multiPrice', val, priceIndex, i)"
                         />
+                        <div v-if="segment.arrived_via_alternative_port" class="text-warning">
+                            Прибытие через альтернативный порт
+                        </div>
                         <div v-if="segment.container_substituted" class="text-warning">
                             Тариф по другому типу контейнера:
                             {{ (segment as ISinglePriceSegment).container?.name ?? (segment as IMultiPriceSegment).prices?.[0]?.container?.name }}
