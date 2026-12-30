@@ -718,6 +718,19 @@ def test_prefer_requested_keeps_only_exact_on_every_segment(container_type, exac
     assert [segment.container_substituted for segment in route.segments] == [False, False]
 
 
+def test_prefer_requested_prefers_priced_hc_over_empty_on_exact_tie():
+    empty_route = RouteResult(segments=[_segment_with_prices([])])
+    hc_route = RouteResult(segments=[_segment_with_prices([_price("HC", 90.0)])])
+    routes = [empty_route, hc_route]
+
+    result = prefer_requested_container_prices(routes, "40DC")
+
+    assert len(result) == 1
+    assert routes == result
+    assert [p.value for p in result[0].segments[0].prices] == [90.0]
+    assert result[0].segments[0].container_substituted is True
+
+
 def _fields_config() -> SimpleNamespace:
     return SimpleNamespace(
         container_transfer_terms="ctt",

@@ -213,6 +213,69 @@ services:
       - "-m"
       - "entrypoints.initializer.main"
 
+  ### SCHEDULER (background jobs: rates refresh)
+  scheduler:
+    image: danielgreen1806/calculator-python-apps:${DOCKER_PROD_IMAGES_TAG}
+    env_file:
+      - ".env"
+    environment:
+      - "RESOURCES_BASE_PATH=/workspace"
+    depends_on:
+      database:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      initializer:
+        condition: service_completed_successfully
+    restart: always
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges
+    user: 1000:1000
+    networks:
+      db:
+    volumes:
+      - "./logs/:/var/log/app/:rw"
+    entrypoint:
+      - "python3"
+      - "-m"
+      - "scheduler.main"
+
+  ### VK BOT (Callback API webhook)
+  vkbot:
+    image: danielgreen1806/calculator-python-apps:${DOCKER_PROD_IMAGES_TAG}
+    env_file:
+      - ".env"
+    environment:
+      - "RESOURCES_BASE_PATH=/workspace"
+    depends_on:
+      database:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      initializer:
+        condition: service_completed_successfully
+    restart: always
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges
+    user: 1000:1000
+    expose:
+      - 8090
+    networks:
+      db:
+      reverseproxy:
+    volumes:
+      - "./logs/:/var/log/app/:rw"
+    command:
+      - "entrypoints.vk_bot.main:app"
+      - "--host"
+      - "0.0.0.0"
+      - "--port"
+      - "8090"
+
   ### PROXY
   reverseproxy:
     image: danielgreen1806/calculator-reverseproxy:${DOCKER_PROD_IMAGES_TAG}
