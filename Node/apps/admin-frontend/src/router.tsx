@@ -11,6 +11,7 @@ import EmptyLayout from "@/layouts/EmptyLayout";
 import Login from "@/pages/Login";
 import PointSynonyms from "@/pages/PointSynonyms";
 import Containers from "@/pages/Containers";
+import ReferenceTables from "@/pages/ReferenceTables";
 
 
 export const routesConfig = [
@@ -29,6 +30,7 @@ export const routesConfig = [
             { path: ROUTES.DEMO_GUESTS, element: <DemoGuests /> },
             { path: ROUTES.SYNONYMS, element: <PointSynonyms /> },
             { path: ROUTES.CONTAINERS, element: <Containers /> },
+            { path: ROUTES.REFERENCE_TABLES, element: <ReferenceTables /> },
             { path: ROUTES.SETTINGS, element: <Settings /> },
             { path: ROUTES.CACHE, element: <CachePolicies /> },
         ],

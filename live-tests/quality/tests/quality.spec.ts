@@ -172,7 +172,7 @@ test("quality gate captures screenshots, judges them and blocks on ERROR/CRITICA
             "04-admin-demo-guests.png",
             "Admin demo guests page with UID form, profit inputs and a loaded demo guests table.",
             async () => {
-                await adminPage.getByRole("link", { name: "Демо-ссылки" }).click();
+                await adminPage.getByRole("link", { name: "Демо-доступ" }).click();
                 await expect(adminPage.getByRole("heading", { name: "Демо-ссылки" })).toBeVisible();
                 await expect(adminPage.locator("tbody tr").filter({ hasText: data.demoGuest.uid })).toBeVisible();
             },
@@ -199,7 +199,7 @@ test("quality gate captures screenshots, judges them and blocks on ERROR/CRITICA
             "06-admin-cache.png",
             "Admin cache page with filter controls and a loaded cache policies table.",
             async () => {
-                await adminPage.getByRole("link", { name: "Кэш" }).click();
+                await adminPage.getByRole("link", { name: "Кэш и источники" }).click();
                 await expect(adminPage.getByRole("heading", { name: "Кэш" })).toBeVisible();
                 await expect(adminPage.locator("tbody tr").first()).toBeVisible();
             },

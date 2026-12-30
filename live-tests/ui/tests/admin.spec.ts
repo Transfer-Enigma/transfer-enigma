@@ -14,7 +14,7 @@ async function loginAdminUi(page: Page) {
     await page.locator('input[name="password"]').fill(adminCredentials.password);
     await page.getByRole("button", { name: "Войти" }).click();
     await expect(page).toHaveURL(/\/admin\/dashboard$/);
-    await expect(page.getByRole("link", { name: "Панель инструментов" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Обзор" })).toBeVisible();
 }
 
 test("admin login rejects wrong password and accepts valid credentials", async ({ page }) => {
@@ -48,7 +48,7 @@ test("admin manages a setting through the UI", async ({ page }) => {
     await expect(lockedRow).toContainText("🔒");
     await expect(lockedRow.getByRole("button", { name: "Удалить" })).toHaveCount(0);
 
-    const form = page.locator("form").nth(1);
+    const form = page.locator("form").nth(2);
     await form.locator('label:has-text("Group") input').fill(group);
     await form.locator('label:has-text("Name") input').fill(name);
     await form.locator('label:has-text("Description") input').fill("UI live test setting");
@@ -78,11 +78,11 @@ test("admin manages a demo guest through the UI", async ({ page }) => {
     const uid = `ui-demo-${suffix}`;
 
     await loginAdminUi(page);
-    await page.getByRole("link", { name: "Демо-ссылки" }).click();
+    await page.getByRole("link", { name: "Демо-доступ" }).click();
     await expect(page).toHaveURL(/\/admin\/demo-guests$/);
     await expect(page.getByRole("heading", { name: "Демо-ссылки" })).toBeVisible();
 
-    const form = page.locator("form").first();
+    const form = page.locator("form").nth(1);
     await form.locator('label:has-text("UID") input').first().fill(uid);
     await form.locator('button[type="submit"]').click();
     await expect(page.locator(".message.success")).toContainText("Демо-пользователь создан");
@@ -105,7 +105,7 @@ test("admin manages a point synonym through the UI", async ({ page }) => {
     await expect(page).toHaveURL(/\/admin\/point-synonyms$/);
     await expect(page.getByRole("heading", { name: "Синонимы точек" })).toBeVisible();
 
-    const form = page.locator("form").first();
+    const form = page.locator("form").nth(1);
     await form.locator('label:has-text("Язык") select').selectOption("EN");
     await form.locator('label:has-text("Оригинал") input').fill(origin);
     await form.locator('label:has-text("Синонимы") textarea').fill(`UI Alias A ${suffix}\nUI Alias B ${suffix}`);
@@ -122,7 +122,7 @@ test("admin manages a point synonym through the UI", async ({ page }) => {
 
 test("admin sees cache policies and can invalidate one", async ({ page }) => {
     await loginAdminUi(page);
-    await page.getByRole("link", { name: "Кэш" }).click();
+    await page.getByRole("link", { name: "Кэш и источники" }).click();
     await expect(page).toHaveURL(/\/admin\/cache$/);
     await expect(page.getByRole("heading", { name: "Кэш" })).toBeVisible();
 
