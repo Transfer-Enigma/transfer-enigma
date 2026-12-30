@@ -1,0 +1,187 @@
+import datetime
+import re
+from dataclasses import dataclass, field
+
+CONTAINER_TYPES = ("20DC", "40DC", "40HC")
+
+_CONFIRM_WORDS = {"да", "yes", "+", "ок", "ok", "подтверждаю"}
+_CANCEL_WORDS = {"отмена", "cancel", "/cancel", "/start", "/reset"}
+
+
+@dataclass
+class BotDialog:
+    origin_name: str | None = None
+    origin_internal_ids: list[int] = field(default_factory=list)
+    origin_external_ids: list[str] = field(default_factory=list)
+    destination_name: str | None = None
+    destination_internal_ids: list[int] = field(default_factory=list)
+    destination_external_ids: list[str] = field(default_factory=list)
+    container_type: str | None = None
+    cargo_weight: float | None = None
+    dispatch_date: str | None = None
+    cargo_codes: list[str] = field(default_factory=list)
+    stage: str = "collecting"
+    candidates: list[dict] = field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        return {
+            "origin_name": self.origin_name,
+            "origin_internal_ids": self.origin_internal_ids,
+            "origin_external_ids": self.origin_external_ids,
+            "destination_name": self.destination_name,
+            "destination_internal_ids": self.destination_internal_ids,
+            "destination_external_ids": self.destination_external_ids,
+            "container_type": self.container_type,
+            "cargo_weight": self.cargo_weight,
+            "dispatch_date": self.dispatch_date,
+            "cargo_codes": self.cargo_codes,
+            "stage": self.stage,
+            "candidates": self.candidates,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> BotDialog:
+        return cls(
+            origin_name=data.get("origin_name"),
+            origin_internal_ids=list(data.get("origin_internal_ids") or []),
+            origin_external_ids=list(data.get("origin_external_ids") or []),
+            destination_name=data.get("destination_name"),
+            destination_internal_ids=list(data.get("destination_internal_ids") or []),
+            destination_external_ids=list(data.get("destination_external_ids") or []),
+            container_type=data.get("container_type"),
+            cargo_weight=data.get("cargo_weight"),
+            dispatch_date=data.get("dispatch_date"),
+            cargo_codes=list(data.get("cargo_codes") or []),
+            stage=data.get("stage") or "collecting",
+            candidates=list(data.get("candidates") or []),
+        )
+
+
+@dataclass
+class ParsedMessage:
+    origin_query: str | None = None
+    destination_query: str | None = None
+    container_type: str | None = None
+    cargo_weight: float | None = None
+    dispatch_date: str | None = None
+    cargo_codes: list[str] | None = None
+    skip_date: bool = False
+    selection: list[int] | None = None
+    confirmed: bool = False
+    cancelled: bool = False
+
+
+def _labelled_value(text: str, labels: tuple[str, ...], stop_labels: tuple[str, ...]) -> str | None:
+    stop_pattern = "|".join(re.escape(label) for label in stop_labels)
+    for label in labels:
+        match = re.search(
+            rf"(?<!\S)(?:{re.escape(label)})\s*[:\-]?\s*(.+?)(?=\s+(?:{stop_pattern})\b|$)",
+            text,
+            flags=re.IGNORECASE,
+        )
+        if match:
+            value = match.group(1).strip().strip(",")
+            if value:
+                return value
+    return None
+
+
+def parse_message(text: str, today: datetime.date) -> ParsedMessage:  # noqa: C901
+    lowered = text.lower().strip()
+    parsed = ParsedMessage()
+
+    if lowered in _CANCEL_WORDS or lowered.startswith(("/start", "/reset", "/cancel")):
+        parsed.cancelled = True
+        return parsed
+
+    if lowered in _CONFIRM_WORDS:
+        parsed.confirmed = True
+        return parsed
+
+    if re.fullmatch(r"\d+(?:[,\s]+\d+)*", lowered):
+        parsed.selection = [int(part) for part in re.split(r"[,\s]+", lowered) if part.isdigit()]
+        return parsed
+
+    stop_labels = ("откуда", "куда", "from", "to", "вес", "контейнер", "контейнерa", "дата", "коды", "weight", "date")
+    parsed.origin_query = _labelled_value(text, ("откуда", "from"), ("куда", "to") + stop_labels[2:])
+    parsed.destination_query = _labelled_value(text, ("куда", "to"), stop_labels)
+
+    container_match = re.search(r"(20|40)\s*['’]?\s*(dc|hc)?", lowered)
+    if container_match:
+        size, kind = container_match.group(1), container_match.group(2)
+        if size == "20":
+            parsed.container_type = "20DC"
+        elif kind == "dc":
+            parsed.container_type = "40DC"
+        else:
+            parsed.container_type = "40HC"
+
+    weight_match = re.search(r"(\d+(?:[.,]\d+)?)\s*(кг|kg|т(?:онн[ауы]?)?\b|t\b)", lowered)
+    if weight_match:
+        value = float(weight_match.group(1).replace(",", "."))
+        parsed.cargo_weight = value / 1000 if weight_match.group(2) in ("кг", "kg") else value
+
+    date_match = re.search(r"(\d{4})-(\d{2})-(\d{2})", text) or re.search(r"(\d{2})\.(\d{2})\.(\d{4})", text)
+    if date_match:
+        parts = [int(part) for part in date_match.groups()]
+        try:
+            parsed.dispatch_date = (
+                datetime.date(parts[0], parts[1], parts[2]).isoformat()
+                if len(date_match.group(1)) == 4
+                else datetime.date(parts[2], parts[1], parts[0]).isoformat()
+            )
+        except ValueError:
+            parsed.dispatch_date = None
+    elif "завтра" in lowered:
+        parsed.dispatch_date = (today + datetime.timedelta(days=1)).isoformat()
+    elif "сегодня" in lowered:
+        parsed.dispatch_date = today.isoformat()
+    elif "пропустить" in lowered or "skip" in lowered:
+        parsed.skip_date = True
+
+    codes_match = re.search(r"(?:коды|tn ved|hs)\s*[:\-]?\s*(.+)$", text, flags=re.IGNORECASE)
+    if codes_match:
+        parsed.cargo_codes = [
+            token.replace(".", "").strip()
+            for token in re.split(r"[,\s;]+", codes_match.group(1))
+            if token.replace(".", "").strip().isdigit()
+        ]
+
+    return parsed
+
+
+def parse_profit_command(text: str) -> dict[str, tuple[float, str]] | None:
+    if not text.lower().startswith("/profit"):
+        return None
+
+    updates: dict[str, tuple[float, str]] = {}
+    pattern = re.compile(r"(sea|rail|drop|truck)\s*=\s*(\d+(?:[.,]\d+)?)\s*([a-zа-я]{3})?", re.IGNORECASE)
+    for article, amount, currency in pattern.findall(text):
+        updates[article.lower()] = (float(amount.replace(",", ".")), (currency or "USD").upper())
+    return updates or None
+
+
+def missing_fields(dialog: BotDialog) -> list[str]:
+    missing: list[str] = []
+    if not dialog.origin_name:
+        missing.append("откуда (пункт отправления)")
+    if not dialog.destination_name:
+        missing.append("куда (пункт назначения)")
+    if not dialog.container_type:
+        missing.append("контейнер: 20DC, 40DC или 40HC")
+    if dialog.cargo_weight is None:
+        missing.append("вес груза в тоннах")
+    if not dialog.dispatch_date:
+        missing.append("дата отправки (или напишите «пропустить» — будет завтра)")
+    return missing
+
+
+def summary(dialog: BotDialog) -> str:
+    lines = ["Проверьте запрос:"]
+    lines.append(f"Откуда: {dialog.origin_name or '—'}")
+    lines.append(f"Куда: {dialog.destination_name or '—'}")
+    lines.append(f"Контейнер: {dialog.container_type or '—'}")
+    lines.append(f"Вес: {dialog.cargo_weight} т" if dialog.cargo_weight is not None else "Вес: —")
+    lines.append(f"Дата: {dialog.dispatch_date or '—'}")
+    lines.append(f"Коды груза: {', '.join(dialog.cargo_codes) if dialog.cargo_codes else 'нет'}")
+    return "\n".join(lines)
