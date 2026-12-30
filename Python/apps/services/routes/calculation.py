@@ -40,6 +40,10 @@ def _prices_for_container(prices, size: int, container_type: str):
     ]
 
 
+def _priced_segment_count(route: RouteResult) -> int:
+    return sum(1 for segment in route.segments if segment.prices)
+
+
 def _exact_segment_count(route: RouteResult, requested_size: int, requested_type: str) -> int:
     return sum(
         1
@@ -148,10 +152,11 @@ def _route_rank(
     size: int,
     chosen_type: str,
     requested_type: str,
-) -> tuple[bool, int]:
+) -> tuple[bool, int, int]:
     return (
         _drop_matches_chosen_container(route, size, chosen_type),
         _exact_segment_count(route, size, requested_type),
+        _priced_segment_count(route),
     )
 
 
