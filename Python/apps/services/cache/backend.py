@@ -9,12 +9,35 @@ from pydantic import BaseModel
 from shared.concurrency import TaskAlreadyRunningError
 from shared.concurrency.local_locker import LocalLocker
 from shared.models.cache import CacheEntity, CachePolicy
+from shared.models.route_entities import RouteResult
 
 logger = logging.getLogger(__name__)
 
 
+def _dump_drop_item(drop) -> dict:
+    dumped_drop = drop.model_dump(mode="json")
+    if drop.container is not None:
+        dumped_drop["container"] = drop.container.model_dump(mode="json")
+    return dumped_drop
+
+
+def _dump_route_result(route: RouteResult) -> dict:
+    # Service/drop containers and drop_off_required are excluded from dumps but must survive the cache.
+    dumped = route.model_dump(mode="json")
+    dumped["drop_off_required"] = route.drop_off_required
+    dumped["drop_options"] = [_dump_drop_item(option) for option in route.drop_options]
+    for service_dump, service in zip(dumped["services"], route.services, strict=True):
+        if service.container is not None:
+            service_dump["container"] = service.container.model_dump(mode="json")
+    if route.drop is not None:
+        dumped["drop"] = _dump_drop_item(route.drop)
+    return dumped
+
+
 def _prepare(data, *, dump: bool):
     """Turn the value into something that can be serialized to JSON."""
+    if isinstance(data, RouteResult):
+        return _dump_route_result(data)
     if isinstance(data, BaseModel):
         return data.model_dump(mode="json")
     if isinstance(data, (str, bytes, dict)):
@@ -22,7 +45,12 @@ def _prepare(data, *, dump: bool):
     if isinstance(data, Iterable):
         if not dump:
             return data
-        return [item.model_dump(mode="json") if isinstance(item, BaseModel) else item for item in data]
+        return [
+            _dump_route_result(item) if isinstance(item, RouteResult)
+            else item.model_dump(mode="json") if isinstance(item, BaseModel)
+            else item
+            for item in data
+        ]
     return data
 
 

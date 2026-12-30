@@ -6,12 +6,11 @@ from typing import Any, Self
 from data.internal.query_domain.drop_off import DropOff
 from data.internal.query_domain.expr import ColumnRef, Condition
 from data.internal.query_domain.expr import Connector as ExprConnector
-from data.internal.query_domain.expr import PriceRef
 from data.internal.query_domain.segment import Segment
 from shared.orm.drop import DropModel
 from shared.orm.route import PriceModel, RouteModel, ServicePriceModel
-from sqlalchemy import Select, and_, desc, not_, or_, select, true
-from sqlalchemy.orm import aliased, contains_eager, joinedload, selectinload
+from sqlalchemy import Select, and_, desc, exists, not_, or_, select, true
+from sqlalchemy.orm import aliased, joinedload, selectinload, with_loader_criteria
 
 
 class RouteBuilder:
@@ -148,23 +147,11 @@ class RouteBuilder:
 
     # -- compilation -------------------------------------------------------
 
-    def _resolve_column(self, ref: ColumnRef | PriceRef, alias_map: dict[int, Any]) -> Any:
-        if isinstance(ref, PriceRef):
-            price_ref = ref
-            column_name = "container_id"
-        elif isinstance(ref, ColumnRef) and isinstance(ref.owner, PriceRef):
-            price_ref = ref.owner
-            column_name = ref.column_name
-        else:
-            alias = alias_map.get(id(ref.owner))
-            if alias is None:
-                raise KeyError(f"No alias for {type(ref.owner).__name__}")
-            return getattr(alias, ref.column_name)
-
-        for i, seg in enumerate(self._segments):
-            if seg is price_ref.segment:
-                return getattr(self._price_aliases[i], column_name)
-        raise KeyError("Segment in PriceRef not found in builder segments")
+    def _resolve_column(self, ref: ColumnRef, alias_map: dict[int, Any]) -> Any:
+        alias = alias_map.get(id(ref.owner))
+        if alias is None:
+            raise KeyError(f"No alias for {type(ref.owner).__name__}")
+        return getattr(alias, ref.column_name)
 
     def _resolve(self, cond: Condition, alias_map: dict[int, Any]) -> Any:  # noqa: C901
         if cond.op == "eq":
@@ -204,7 +191,6 @@ class RouteBuilder:
             raise RuntimeError("No segments defined")
 
         seg_aliases: list[Any] = [aliased(RouteModel, name=f"seg_{i}") for i in range(n)]
-        price_aliases: list[Any] = [aliased(PriceModel, name=f"price_{i}") for i in range(n)]
         svc_aliases: list[Any] = [aliased(ServicePriceModel, name=f"svc_{i}") for i in range(n)]
         drop_aliases: list[Any] = [aliased(DropModel, name=f"drop_{i}") for i in range(len(self._drops))]
 
@@ -214,38 +200,16 @@ class RouteBuilder:
         for (drop, _), alias in zip(self._drops, drop_aliases):
             alias_map[id(drop)] = alias
 
-        self._price_aliases = price_aliases
-
         stmt: Select = select(*seg_aliases, *drop_aliases).select_from(seg_aliases[0])
 
-        # Price JOIN for first segment
-        stmt = stmt.join(
-            price_aliases[0],
-            and_(
-                seg_aliases[0].id == price_aliases[0].route_id,
-                price_aliases[0].container_id.in_(self._container_ids),
-            ) if self._container_ids else (
-                seg_aliases[0].id == price_aliases[0].route_id
-            ),
-        )
-
-        # JOIN additional segments
+        # JOIN additional segments (prices are filtered by EXISTS below and
+        # loaded with selectinload, so price rows never multiply route rows)
         connections_iter = iter(self._connections)
         for i in range(1, n):
             edge_conds = next(connections_iter)
             resolved = [self._resolve(c, alias_map) for c in edge_conds]
             join_on = and_(*resolved) if resolved else true()
             stmt = stmt.join(seg_aliases[i], join_on)
-
-            stmt = stmt.join(
-                price_aliases[i],
-                and_(
-                    seg_aliases[i].id == price_aliases[i].route_id,
-                    price_aliases[i].container_id.in_(self._container_ids),
-                ) if self._container_ids else (
-                    seg_aliases[i].id == price_aliases[i].route_id
-                ),
-            )
 
         # Drop LEFT JOINs
         for (_, drop_conds), drop_alias in zip(self._drops, drop_aliases):
@@ -276,6 +240,11 @@ class RouteBuilder:
             if self._company_ids is not None:
                 where_conds.append(alias.company_id.in_(self._company_ids))
 
+            price_exists = select(1).where(PriceModel.route_id == alias.id)
+            if self._container_ids:
+                price_exists = price_exists.where(PriceModel.container_id.in_(self._container_ids))
+            where_conds.append(exists(price_exists))
+
         for cond in self._global_conditions:
             where_conds.append(self._resolve(cond, alias_map))
 
@@ -287,16 +256,30 @@ class RouteBuilder:
 
         # Eager loading
         options: list[Any] = []
-        for i, (seg_alias, price_alias) in enumerate(zip(seg_aliases, price_aliases)):
+        if self._container_ids:
+            container_ids = self._container_ids
+            options.append(
+                with_loader_criteria(
+                    PriceModel,
+                    lambda cls: cls.container_id.in_(container_ids),
+                    include_aliases=True,
+                )
+            )
+        for i, seg_alias in enumerate(seg_aliases):
             options.extend([
                 joinedload(seg_alias.start_point),
                 joinedload(seg_alias.end_point),
                 joinedload(seg_alias.company),
-                contains_eager(seg_alias.prices, alias=price_alias).joinedload(PriceModel.container),
+                selectinload(seg_alias.prices).joinedload(PriceModel.container),
                 selectinload(
                     seg_alias.services.of_type(svc_aliases[i]),
                 ).joinedload(svc_aliases[i].service),  # type: ignore[arg-type]
+                selectinload(
+                    seg_alias.services.of_type(svc_aliases[i]),
+                ).joinedload(svc_aliases[i].container),  # type: ignore[arg-type]
             ])
+        for drop_alias in drop_aliases:
+            options.append(joinedload(drop_alias.container))
         stmt = stmt.options(*options)
 
         return stmt

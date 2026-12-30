@@ -157,7 +157,7 @@ class CRUDContainer(CRUDBase):
         await self._get_or_404(session, id)
         for model in (PriceModel, ServicePriceModel, DropModel):
             stmt = select(model.id).where(model.container_id == id)  # type: ignore[attr-defined]
-            if (await session.execute(stmt)).scalar_one_or_none() is not None:
+            if (await session.execute(stmt)).first() is not None:
                 raise HTTPException(status_code=HTTP_409_CONFLICT, detail=_IN_USE_DETAIL)
         await super().delete(session, id)
 

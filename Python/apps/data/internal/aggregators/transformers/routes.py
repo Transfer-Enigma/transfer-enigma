@@ -7,20 +7,24 @@ from shared.models.route_entities import (
     RouteSegment,
     ServiceItem,
 )
+from shared.orm.container import ContainerModel
 from shared.orm.drop import DropModel
 from shared.orm.route import PriceModel, RouteModel
 
 
-def _transform_container_from_orm(price: PriceModel) -> ContainerItem:
-    c = price.container
+def _container_item_from_orm(container: ContainerModel) -> ContainerItem:
     return ContainerItem(
-        id=c.id,
-        type=str(c.type).strip().upper(),
-        size=c.size,
-        weight_from=c.weight_from,
-        weight_to=c.weight_to,
-        name=c.name,
+        id=container.id,
+        type=str(container.type).strip().upper(),
+        size=container.size,
+        weight_from=container.weight_from,
+        weight_to=container.weight_to,
+        name=container.name,
     )
+
+
+def _transform_container_from_orm(price: PriceModel) -> ContainerItem:
+    return _container_item_from_orm(price.container)
 
 
 def _segment_from_orm(route: RouteModel) -> RouteSegment:
@@ -68,20 +72,40 @@ def _services_from_segment(route: RouteModel, segment_id: int | str) -> list[Ser
             checked=s.service.default,
             mandatory=s.service.mandatory,
             conversation_percents=conversation_percents or 0.0,
+            container=(_container_item_from_orm(s.container) if s.container is not None else None),
         )
         for s in route.services
     ]
 
 
-def _route_from_orm(
-    route_and_drop: tuple[list[Base], bool],
-) -> RouteResult:
-    segments_raw, may_route_be_invalid = route_and_drop
-    drop_model: DropModel | None = None
+def _drop_item_from_orm(drop_model: DropModel) -> DropItem:
+    return DropItem(
+        price=drop_model.price,
+        conversation_percents=drop_model.conversation_percents,
+        currency=drop_model.currency,
+        container=(
+            _container_item_from_orm(drop_model.container)
+            if drop_model.container is not None
+            else None
+        ),
+    )
 
-    if isinstance(segments_raw[-1], DropModel) or not segments_raw[-1]:
-        drop_model = segments_raw[-1]
-        segments_raw = segments_raw[:-1]
+
+def _route_from_orm(
+    route_group: tuple[list[Base], list[DropModel], bool, bool],
+) -> RouteResult:
+    segments_raw, drop_models, may_route_be_invalid, has_drop_slot = route_group
+
+    embedded_drop_off = False
+    for segment in segments_raw:
+        segment_type = getattr(segment, "type", None)
+        if str(getattr(segment_type, "value", segment_type)).upper() == "SEA":
+            embedded_drop_off = getattr(segment, "dropp_off_point_id", None) is not None
+            break
+    else:
+        embedded_drop_off = bool(segments_raw) and (
+            getattr(segments_raw[0], "dropp_off_point_id", None) is not None
+        )
 
     all_services: list[ServiceItem] = []
     mapped_segments: list[RouteSegment] = []
@@ -91,23 +115,19 @@ def _route_from_orm(
         mapped_segments.append(seg)
         all_services.extend(_services_from_segment(segment, seg.id))
 
-    drop: DropItem | None = None
-    if drop_model is not None:
-        drop = DropItem(
-            price=drop_model.price,
-            conversation_percents=drop_model.conversation_percents,
-            currency=drop_model.currency,
-        )
+    drop_options = [_drop_item_from_orm(drop_model) for drop_model in drop_models]
 
     return RouteResult(
         segments=mapped_segments,
-        drop=drop,
+        drop=drop_options[0] if drop_options else None,
         may_be_invalid=may_route_be_invalid,
         services=all_services,
+        drop_off_required=has_drop_slot and not embedded_drop_off,
+        drop_options=drop_options,
     )
 
 
 def transform_routes(
-    routes_and_drops: list[tuple[list[Base], bool]],
+    routes_and_drops: list[tuple[list[Base], list[DropModel], bool, bool]],
 ) -> list[RouteResult]:
     return [_route_from_orm(r) for r in routes_and_drops]

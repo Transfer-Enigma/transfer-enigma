@@ -5,17 +5,8 @@ if TYPE_CHECKING:
     from .segment import Segment
 
 
-class PriceRef:
-    def __init__(self, segment: Segment) -> None:
-        self.segment = segment
-
-    @property
-    def container(self) -> ColumnRef:
-        return ColumnRef(self, "container_id")
-
-
 class ColumnRef:
-    def __init__(self, owner: Segment | DropOff | PriceRef, column_name: str) -> None:
+    def __init__(self, owner: Segment | DropOff, column_name: str) -> None:
         self.owner = owner
         self.column_name = column_name
 

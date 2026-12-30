@@ -1,7 +1,13 @@
 import logging
 from collections.abc import Iterable
 
-from shared.models.route_entities import PriceItem, RouteResult, RouteSegment, ServiceItem
+from shared.models.route_entities import (
+    ContainerItem,
+    PriceItem,
+    RouteResult,
+    RouteSegment,
+    ServiceItem,
+)
 
 from .containers import transform_container
 
@@ -18,7 +24,10 @@ def _check_currency(currency):
     return "RUB" if currency == "RUR" else currency
 
 
-def transform_service(service: dict) -> ServiceItem | None:
+def transform_service(
+    service: dict,
+    container_descriptor: ContainerItem | None = None,
+) -> ServiceItem | None:
     if service.get("group"):
         if not service.get("items"):
             logger.warning("FESCO: skipping service group — no items")
@@ -42,6 +51,7 @@ def transform_service(service: dict) -> ServiceItem | None:
         checked=service.get("checked", False),
         mandatory=service.get("Default", False) and not service.get("InclMainServicePrice", False),
         included=bool(service.get("InclMainServicePrice", False)),
+        container=container_descriptor,
         currency=service["ContPrice"][0]["Currency"] if service.get("ContPrice") else None,
         price=(
             service["ContPrice"][0]["Price"] * service["ContPrice"][0]["Quantity"]
@@ -52,8 +62,15 @@ def transform_service(service: dict) -> ServiceItem | None:
 
 
 def transform_route(route: dict) -> RouteResult:
-    services = [item for item in map(transform_service, route.get("Services", [])) if item]
     container_descriptor = transform_container(route["Containers"][0])
+    services = [
+        item
+        for item in (
+            transform_service(service, container_descriptor)
+            for service in route.get("Services", [])
+        )
+        if item
+    ]
     segments: list[RouteSegment] = []
 
     for segm in route.get("Segments", []):

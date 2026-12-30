@@ -2,6 +2,7 @@ import asyncio
 import datetime
 import logging
 from collections.abc import Iterable
+from copy import deepcopy
 
 from data.fesco import api_client
 from data.internal import aggregators
@@ -25,52 +26,208 @@ def _strip_demo_fields(routes: NormalizedRoutes, excluded_fields: Iterable[str] 
                 setattr(segment, field, None)
 
 
+def _container_type_suffix(container) -> str:
+    return str(getattr(container.type, "value", container.type)).strip().upper()
+
+
+def _prices_for_container(prices, size: int, container_type: str):
+    return [
+        price
+        for price in prices
+        if price.container is not None
+        and price.container.size == size
+        and _container_type_suffix(price.container) == container_type
+    ]
+
+
 def _exact_segment_count(route: RouteResult, requested_size: int, requested_type: str) -> int:
     return sum(
         1
         for segment in route.segments
-        if any(
-            price.container is not None
-            and price.container.size == requested_size
-            and str(getattr(price.container.type, "value", price.container.type)).upper() == requested_type
-            for price in segment.prices
-        )
+        if _prices_for_container(segment.prices, requested_size, requested_type)
     )
 
 
-def prefer_requested_container_prices(
-    routes: Iterable[RouteResult],
-    container_type: str,
-) -> list[RouteResult]:
-    requested_size, requested_type = parse_container_designation(container_type)
-    materialized = routes if isinstance(routes, list) else list(routes)
-    for route in materialized:
-        for segment in route.segments:
-            if not segment.prices:
-                continue
-            exact = [
-                price
-                for price in segment.prices
-                if price.container is not None
-                and price.container.size == requested_size
-                and str(getattr(price.container.type, "value", price.container.type)).upper() == requested_type
-            ]
-            if exact:
-                segment.prices = exact
-                segment.container_substituted = False
-            elif (requested_size, requested_type) == (40, "DC") and any(
-                price.container is not None
-                and price.container.size == 40
-                and str(getattr(price.container.type, "value", price.container.type)).upper() == "HC"
-                for price in segment.prices
-            ):
-                # Only the 40DC-to-HC fallback is labelled as a substitution.
-                segment.container_substituted = True
+def _matches_route_container(container, size: int, container_type: str) -> bool:
+    return (
+        container is None
+        or (container.size == size and _container_type_suffix(container) == container_type)
+    )
 
-    # FESCO fetches DC and HC offers separately; keep the exactest copy of each offer.
-    best_by_key: dict[tuple, RouteResult] = {}
-    order: list[tuple] = []
-    for route in materialized:
+
+def _filter_services(route: RouteResult, size: int, container_type: str) -> None:
+    route.services = [
+        service
+        for service in route.services
+        if _matches_route_container(service.container, size, container_type)
+    ]
+
+
+def _suffixes_of_segment(segment, size: int) -> set[str]:
+    return {
+        _container_type_suffix(price.container)
+        for price in segment.prices
+        if price.container is not None and price.container.size == size
+    }
+
+
+def _select_drop(route: RouteResult, size: int, container_type: str) -> None:
+    options = route.drop_options or ([route.drop] if route.drop is not None else [])
+    exact = [
+        option
+        for option in options
+        if option.container is not None
+        and option.container.size == size
+        and _container_type_suffix(option.container) == container_type
+    ]
+    if exact:
+        route.drop = exact[0]
+        return
+    general = [option for option in options if option.container is None]
+    route.drop = general[0] if general else None
+
+
+def _uniform_container_copies(
+    route: RouteResult,
+    requested_size: int,
+    requested_type: str,
+) -> list[RouteResult]:
+    suffixes_by_segment = [
+        _suffixes_of_segment(segment, requested_size)
+        for segment in route.segments
+    ]
+    present_suffixes = [suffixes for suffixes in suffixes_by_segment if suffixes]
+    if not present_suffixes:
+        _filter_services(route, requested_size, requested_type)
+        _select_drop(route, requested_size, requested_type)
+        return [route]
+
+    # Segments without any same-size price stay priceless and do not block a type.
+    candidates = set.intersection(*present_suffixes)
+    copies = []
+    for suffix in sorted(candidates):
+        is_exact = suffix == requested_type
+        route_copy = route if len(candidates) == 1 and is_exact else deepcopy(route)
+        for segment in route_copy.segments:
+            segment.prices = _prices_for_container(segment.prices, requested_size, suffix)
+            segment.container_substituted = not is_exact
+        _filter_services(route_copy, requested_size, suffix)
+        _select_drop(route_copy, requested_size, suffix)
+        copies.append(route_copy)
+    return copies
+
+
+def _alternative_suffix_of_route(
+    route: RouteResult,
+    requested_size: int,
+    requested_type: str,
+) -> str | None:
+    suffixes = {
+        _container_type_suffix(price.container)
+        for segment in route.segments
+        for price in segment.prices
+        if price.container is not None and price.container.size == requested_size
+    }
+    if len(suffixes) != 1:
+        return None
+    suffix = next(iter(suffixes))
+    return suffix if suffix != requested_type else None
+
+
+def _drop_matches_chosen_container(route: RouteResult, size: int, container_type: str) -> bool:
+    if route.drop is None:
+        return False
+    container = getattr(route.drop, "container", None)
+    return container is None or (
+        container.size == size and _container_type_suffix(container) == container_type
+    )
+
+
+def _route_rank(
+    route: RouteResult,
+    size: int,
+    chosen_type: str,
+    requested_type: str,
+) -> tuple[bool, int]:
+    return (
+        _drop_matches_chosen_container(route, size, chosen_type),
+        _exact_segment_count(route, size, requested_type),
+    )
+
+
+def _best_route_by_rank(
+    routes: list[RouteResult],
+    size: int,
+    chosen_type: str,
+    requested_type: str,
+) -> RouteResult:
+    best_route = routes[0]
+    best_rank = _route_rank(best_route, size, chosen_type, requested_type)
+    for route in routes[1:]:
+        rank = _route_rank(route, size, chosen_type, requested_type)
+        if rank > best_rank:
+            best_route = route
+            best_rank = rank
+    return best_route
+
+
+def _chosen_suffix_of_route(
+    route: RouteResult,
+    requested_size: int,
+    requested_type: str,
+) -> str | None:
+    suffixes = {
+        _container_type_suffix(price.container)
+        for segment in route.segments
+        for price in segment.prices
+        if price.container is not None and price.container.size == requested_size
+    }
+    if len(suffixes) != 1:
+        return None
+    return next(iter(suffixes))
+
+
+def _is_viable_route(route: RouteResult) -> bool:
+    return not route.drop_off_required or route.drop is not None
+
+
+def _collapse_route_group(group: list[RouteResult], size: int, requested_type: str) -> list[RouteResult]:
+    routes_by_suffix: dict[str | None, list[RouteResult]] = {}
+    for route in group:
+        suffix = _chosen_suffix_of_route(route, size, requested_type)
+        routes_by_suffix.setdefault(suffix, []).append(route)
+
+    # Exact priority applies among viable copies: a required drop-off of a
+    # matching type is part of viability, so a priceless-in-drop exact copy
+    # does not suppress a viable alternative copy.
+    viable_exact = [route for route in routes_by_suffix.get(requested_type, []) if _is_viable_route(route)]
+    if viable_exact:
+        return [_best_route_by_rank(viable_exact, size, requested_type, requested_type)]
+
+    result = []
+    for suffix, routes in routes_by_suffix.items():
+        if suffix is None:
+            continue
+        viable = [route for route in routes if _is_viable_route(route)]
+        if viable:
+            result.append(_best_route_by_rank(viable, size, suffix, requested_type))
+    if result:
+        return result
+
+    viable_passthrough = [route for route in routes_by_suffix.get(None, []) if _is_viable_route(route)]
+    if viable_passthrough:
+        return [_best_route_by_rank(viable_passthrough, size, requested_type, requested_type)]
+    return []
+
+
+def _collapse_duplicate_routes(
+    expanded_routes: list[RouteResult],
+    requested_size: int,
+    requested_type: str,
+) -> list[RouteResult]:
+    # Collapse duplicate offers; copies of different alternative types stay separate.
+    groups_by_key: dict[tuple, list[RouteResult]] = {}
+    for route in expanded_routes:
         key = tuple(
             (
                 segment.id,
@@ -82,16 +239,45 @@ def prefer_requested_container_prices(
             )
             for segment in route.segments
         )
-        current = best_by_key.get(key)
-        if current is None:
-            best_by_key[key] = route
-            order.append(key)
-        elif _exact_segment_count(route, requested_size, requested_type) > _exact_segment_count(
-            current, requested_size, requested_type
-        ):
-            best_by_key[key] = route
+        groups_by_key.setdefault(key, []).append(route)
 
-    deduped = [best_by_key[key] for key in order]
+    deduped: list[RouteResult] = []
+    for group in groups_by_key.values():
+        deduped.extend(_collapse_route_group(group, requested_size, requested_type))
+    return deduped
+
+
+def _exclude_routes_without_required_drop_off(
+    routes: list[RouteResult],
+    requested_size: int,
+    requested_type: str,
+) -> list[RouteResult]:
+    # The drop-off is settled only after dedup: a surviving copy must carry a drop for its chosen type.
+    filtered_routes: list[RouteResult] = []
+    for route in routes:
+        chosen_type = _alternative_suffix_of_route(route, requested_size, requested_type) or requested_type
+        if route.drop is not None and route.drop.container is not None and not _matches_route_container(
+            route.drop.container, requested_size, chosen_type
+        ):
+            route.drop = None
+        if route.drop_off_required and route.drop is None:
+            continue
+        filtered_routes.append(route)
+    return filtered_routes
+
+
+def prefer_requested_container_prices(
+    routes: Iterable[RouteResult],
+    container_type: str,
+) -> list[RouteResult]:
+    requested_size, requested_type = parse_container_designation(container_type)
+    materialized = routes if isinstance(routes, list) else list(routes)
+    expanded_routes: list[RouteResult] = []
+    for route in materialized:
+        expanded_routes.extend(_uniform_container_copies(route, requested_size, requested_type))
+
+    deduped = _collapse_duplicate_routes(expanded_routes, requested_size, requested_type)
+    deduped = _exclude_routes_without_required_drop_off(deduped, requested_size, requested_type)
     if isinstance(routes, list):
         routes[:] = deduped
     return deduped

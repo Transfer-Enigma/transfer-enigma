@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class ContainerItem(BaseModel):
@@ -30,12 +30,14 @@ class ServiceItem(BaseModel):
     mandatory: bool = False
     included: bool = False
     conversation_percents: float = 0.0
+    container: ContainerItem | None = Field(default=None, exclude=True)
 
 
 class DropItem(BaseModel):
     price: float
     conversation_percents: float
     currency: str
+    container: ContainerItem | None = Field(default=None, exclude=True)
 
 
 class RouteSegment(BaseModel):
@@ -62,3 +64,5 @@ class RouteResult(BaseModel):
     drop: DropItem | None = None
     may_be_invalid: bool = False
     services: list[ServiceItem] = []
+    drop_off_required: bool = Field(default=False, exclude=True)
+    drop_options: list[DropItem] = Field(default_factory=list, exclude=True)
