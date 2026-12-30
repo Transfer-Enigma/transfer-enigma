@@ -37,6 +37,16 @@ const allRoutesSelectedSignalRef: Ref<boolean> = inject("allRoutesSelectedSignal
 const isDemoModeActive: Ref<boolean> = inject("isDemoModeActive") || ref(false);
 const routeSelected = ref<boolean>(props.route[1][2]);
 
+const missingLabels = computed((): string[] =>
+    (props.route[1][4] ?? []).map((item) => {
+        if (item === "base_price")
+            return "нет базовой цены";
+        if (item.startsWith("estimate:"))
+            return `оценка по аналогичному маршруту: ${item.slice("estimate:".length)}`;
+        return `нет цены услуги: ${item.slice("service:".length)}`;
+    })
+);
+
 let quiteSelect: boolean = false;
 
 watch(routeSelected, (newVal: boolean) => {
@@ -66,6 +76,11 @@ watch(allRoutesSelectedSignalRef, () => (routeSelected.value = allRoutesSelected
             <div>
                 Маршрут может быть неактуален
             </div>
+        </div>
+
+        <div v-if="props.route[1][3] === 'complete'" class="text-muted mb-2">Полный расчёт</div>
+        <div v-else class="alert alert-warning mb-2" role="alert">
+            Неполный расчёт: {{ missingLabels.join("; ") }}
         </div>
 
         <div class="segments row">
