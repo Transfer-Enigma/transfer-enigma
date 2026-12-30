@@ -14,15 +14,19 @@ Production (`docker-compose.yml`) runs these services:
 | `auth` | auth API (`entrypoints.auth`, port 8081) | internal only |
 | `backadmin` | admin API (`entrypoints.admin`, port 8082) | internal only |
 | `initializer` | one-shot seeding, then exits | internal only |
+| `scheduler` | background jobs (`scheduler.main`): interval registry, periodic rates refresh, runs logged in `job_logs` | internal only |
 | `database` | MariaDB | internal only (3306) |
 | `redis` | Valkey alpine | internal only (6379) |
 | `dbadmin` | phpMyAdmin | publishes `${ADMINER_PORT}` |
 
 Startup order is enforced by `depends_on`: `calculator` and `backadmin`
 start only after `initializer` completes successfully (`service_completed_successfully`),
-and `initializer` waits for a healthy `database`. Dev compose files add the
-two Vite frontends (`FRONTEND_PORT`, `ADMIN_FRONT_PORT`) behind the dev
-nginx templates.
+and `initializer` waits for a healthy `database`. `scheduler` waits for a
+healthy `database` and `redis` and for `initializer` to complete successfully,
+so seeded cache policies exist before its first run. Run exactly one
+`scheduler` replica: job runs are not protected by a distributed lock. Dev
+compose files add the two Vite frontends (`FRONTEND_PORT`,
+`ADMIN_FRONT_PORT`) behind the dev nginx templates.
 
 New infrastructure pieces go to the matching compose file (`docker-compose.yml`
 for production, the hot-dev variants for development) and get a row in this
@@ -78,7 +82,10 @@ Currently mounted: `entrypoints/{user,admin,auth,initializer}`, `data/`,
 `shared`, `services` (in `hot-dev.yml`, `data/` and `services/` are mounted
 whole for calculator/backadmin; in `hot-dev.backend.yml` also whole, except
 `initializer`, which mounts `data/cache`, `data/setings`, and `services/`
-per directory). Alembic files are not mounted: for a new migration, rebuild
+per directory). The `scheduler` service mounts `scheduler/`, `data/`,
+`services/`, and `shared/` (plus `resources/` read-write) in both
+`docker-compose.hot-dev.yml` and `docker-compose.hot-dev.backend.yml`.
+Alembic files are not mounted: for a new migration, rebuild
 `db-migration` (`docker buildx bake db-migration`) and run
 `docker compose -f docker-compose.migrate.yml run --rm dbmigrator upgrade head`.
 

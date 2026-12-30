@@ -17,6 +17,7 @@ class CalculateFormRequest(BaseModel):
 
     headTruck: bool = False
     tailTruck: bool = False
+    viaAlternativePorts: bool = False
 
     @field_validator("containerType", mode="before")
     @classmethod
