@@ -6,6 +6,10 @@ from fastapi.params import Depends
 from data.settings.cached import delete_settings_cache, set_settings_cache
 from entrypoints.admin.dependencies.auth import request_auth
 from entrypoints.admin.schemas.data_browser import (
+    AlternativePortCreate,
+    AlternativePortPatch,
+    AlternativePortResponse,
+    AlternativePortUpdate,
     CompanyCreate,
     CompanyPatch,
     CompanyResponse,
@@ -34,6 +38,7 @@ from entrypoints.admin.schemas.data_browser import (
     SettingPatch,
     SettingResponse,
 )
+from services.crud.alternative_ports import crud_alternative_ports
 from services.crud.companies import crud_companies
 from services.crud.containers import crud_containers
 from services.crud.drop_off import crud_drop_off
@@ -243,6 +248,70 @@ async def delete_point_synonym(
 ):
     async with db.session_context() as session:
         await crud_point_synonyms.delete(session, synonym_id)
+
+
+# ─── Alternative ports ──────────────────────────────────────────────────────────
+
+
+@router.get("/alternative-ports", response_model=list[AlternativePortResponse])
+async def list_alternative_ports(
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        return await crud_alternative_ports.list(session)
+
+
+@router.get("/alternative-ports/{alternative_port_id}", response_model=AlternativePortResponse)
+async def get_alternative_port(
+    alternative_port_id: int,
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        return await crud_alternative_ports.get(session, alternative_port_id)
+
+
+@router.post("/alternative-ports", response_model=AlternativePortResponse, status_code=201)
+async def create_alternative_port(
+    payload: AlternativePortCreate,
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        return await crud_alternative_ports.create(session, payload)
+
+
+@router.put("/alternative-ports/{alternative_port_id}", response_model=AlternativePortResponse)
+async def update_alternative_port(
+    alternative_port_id: int,
+    payload: AlternativePortUpdate,
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        return await crud_alternative_ports.update(session, alternative_port_id, payload)
+
+
+@router.patch("/alternative-ports/{alternative_port_id}", response_model=AlternativePortResponse)
+async def patch_alternative_port(
+    alternative_port_id: int,
+    payload: AlternativePortPatch,
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        return await crud_alternative_ports.patch(session, alternative_port_id, payload)
+
+
+@router.delete("/alternative-ports/{alternative_port_id}", status_code=204)
+async def delete_alternative_port(
+    alternative_port_id: int,
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        await crud_alternative_ports.delete(session, alternative_port_id)
 
 
 # ─── Containers ────────────────────────────────────────────────────────────────

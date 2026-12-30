@@ -5,7 +5,12 @@ from unittest.mock import patch
 import pytest
 from data.cache.storage import LocalStorage
 from services.cache.registry import CacheRegistry
-from services.rates.get import RATES_CACHE_PART, _set_rates_cache, get_rates
+from services.rates.get import (
+    RATES_CACHE_PART,
+    _set_rates_cache,
+    get_rates,
+    get_rates_with_cache_write,
+)
 from shared.models.cache import CacheEntity
 from shared.orm.cache_policy import CachePolicyModel
 
@@ -23,6 +28,16 @@ class MockExchangeRates:
             MockCurrency("EUR", 100.0),
             MockCurrency("CNY", 12.5),
         ]
+
+
+class EmptyExchangeRates:
+    def __init__(self, _date):
+        self.rates = []
+
+
+class NoUsdExchangeRates:
+    def __init__(self, _date):
+        self.rates = [MockCurrency("EUR", 100.0)]
 
 
 async def _registry(sqlite_db, sqlite_session, *, enabled=True, ttl=60) -> CacheRegistry:
@@ -144,3 +159,86 @@ async def test_get_rates_caches_the_rates(sqlite_db, sqlite_session):
     assert cached is not None
     assert cached["rates"]["USD"] == 90.0
     assert cached["date"] == "2024-06-15"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("exchange_rates", [EmptyExchangeRates, NoUsdExchangeRates])
+async def test_get_rates_unusable_cbr_response_falls_back_without_overwriting_cache(
+    sqlite_db,
+    sqlite_session,
+    exchange_rates,
+):
+    registry = await _registry(sqlite_db, sqlite_session)
+    await registry.backend(CacheEntity.RATES).set(
+        RATES_CACHE_PART,
+        data={"rates": {"USD": 85.0}, "date": "2024-06-14"},
+        dump=True,
+    )
+    with (
+        patch("services.rates.get.ExchangeRates", return_value=exchange_rates(None)),
+        patch("services.rates.get.get_cache_registry", return_value=registry),
+    ):
+        rates, cached_date = await get_rates(datetime.datetime(2024, 6, 15, 12, 0, 0))
+        await asyncio.sleep(0.05)
+        cached = await registry.backend(CacheEntity.RATES).get(RATES_CACHE_PART)
+
+    assert rates["USD"] == 85.0
+    assert cached_date == datetime.date(2024, 6, 14)
+    assert cached == {"rates": {"USD": 85.0}, "date": "2024-06-14"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("exchange_rates", [EmptyExchangeRates, NoUsdExchangeRates])
+async def test_get_rates_unusable_cbr_response_without_cache_raises(sqlite_db, sqlite_session, exchange_rates):
+    registry = await _registry(sqlite_db, sqlite_session)
+    with (
+        patch("services.rates.get.ExchangeRates", return_value=exchange_rates(None)),
+        patch("services.rates.get.get_cache_registry", return_value=registry),
+        pytest.raises(RuntimeError, match="No rates available"),
+    ):
+        await get_rates(datetime.datetime(2024, 6, 15, 12, 0, 0))
+
+
+@pytest.mark.asyncio
+async def test_set_rates_cache_returns_false_without_a_policy():
+    registry = CacheRegistry(storage=LocalStorage())
+    with patch("services.rates.get.get_cache_registry", return_value=registry):
+        cached = await _set_rates_cache({"USD": 90.0}, datetime.date(2024, 6, 15))
+
+    assert cached is False
+
+
+@pytest.mark.asyncio
+async def test_get_rates_with_cache_write_returns_task_for_fresh_rates(sqlite_db, sqlite_session):
+    registry = await _registry(sqlite_db, sqlite_session)
+    with (
+        patch("services.rates.get.ExchangeRates", return_value=MockExchangeRates(None)),
+        patch("services.rates.get.get_cache_registry", return_value=registry),
+    ):
+        rates, rates_date, cache_task = await get_rates_with_cache_write(datetime.datetime(2024, 6, 15, 12, 0, 0))
+        assert cache_task is not None
+        assert await cache_task is True
+        cached = await registry.backend(CacheEntity.RATES).get(RATES_CACHE_PART)
+
+    assert rates["USD"] == 90.0
+    assert rates_date == datetime.date(2024, 6, 15)
+    assert cached == {"rates": rates, "date": "2024-06-15"}
+
+
+@pytest.mark.asyncio
+async def test_get_rates_with_cache_write_returns_no_task_for_cached_rates(sqlite_db, sqlite_session):
+    registry = await _registry(sqlite_db, sqlite_session)
+    await registry.backend(CacheEntity.RATES).set(
+        RATES_CACHE_PART,
+        data={"rates": {"USD": 85.0}, "date": "2024-06-14"},
+        dump=True,
+    )
+    with (
+        patch("services.rates.get.ExchangeRates", side_effect=ConnectionError("API unavailable")),
+        patch("services.rates.get.get_cache_registry", return_value=registry),
+    ):
+        rates, cached_date, cache_task = await get_rates_with_cache_write(datetime.datetime(2024, 6, 15, 12, 0, 0))
+
+    assert cache_task is None
+    assert rates["USD"] == 85.0
+    assert cached_date == datetime.date(2024, 6, 14)

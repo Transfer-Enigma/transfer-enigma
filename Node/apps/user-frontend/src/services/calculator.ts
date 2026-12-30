@@ -13,7 +13,7 @@ import type {
     IMultiPriceSegment,
     ISinglePriceSegment,
     PriceDescriptor,
-    PriceRange,
+    RouteCompleteness,
     RouteDescriptor,
     RouteExtendedDescriptor,
 } from "@/interfaces/Routes";
@@ -27,6 +27,7 @@ export const serializeCalculatorQueryParams = (payload: ICalculatorPayloadWithCu
     currency: payload.currency,
     headTruck: payload.headTruck ? "1" : undefined,
     tailTruck: payload.tailTruck ? "1" : undefined,
+    viaAlternativePorts: payload.viaAlternativePorts ? "1" : undefined,
 });
 
 export function deserializeCalculatorQueryParams(query: Record<string, unknown>) {
@@ -52,6 +53,8 @@ export function deserializeCalculatorQueryParams(query: Record<string, unknown>)
     if (query.headTruck) params.headTruck = true;
 
     if (query.tailTruck) params.tailTruck = true;
+
+    if (query.viaAlternativePorts) params.viaAlternativePorts = true;
 
     return params;
 }
@@ -108,6 +111,7 @@ export async function updateRoutesSSE(payload: ICalculatorPayload) {
             currency: currentRate,
             headTruck: payload.headTruck,
             tailTruck: payload.tailTruck,
+            viaAlternativePorts: payload.viaAlternativePorts ?? false,
         })) {
             if (event.type === "route") {
                 collected.push(event.route);
@@ -160,6 +164,16 @@ export function revalidateRoutes(resort: boolean = true) {
 
 export const clearRoutes = () => useRoutes().setRoutes();
 
+const completenessRank: Record<RouteCompleteness, number> = {
+    complete: 0,
+    incomplete: 1,
+    no_base_price: 2,
+};
+
+function sortablePrice(price: PriceDescriptor): number {
+    return Array.isArray(price) ? price[0] : price;
+}
+
 function processRoutes(routes: (RouteDescriptor | RouteExtendedDescriptor)[], sort: boolean): RouteExtendedDescriptor[] {
     const result: RouteExtendedDescriptor[] = Array.from({ length: routes.length });
 
@@ -173,7 +187,13 @@ function processRoutes(routes: (RouteDescriptor | RouteExtendedDescriptor)[], so
 
         const routeDescriptor = route.length === 2 ? (route as RouteExtendedDescriptor)[0] : (route as RouteDescriptor);
 
+        const missing: string[] = [];
+        let hasNoBasePrice = false;
+
         for (const segment of routeDescriptor[0]) {
+            if (segment.arrived_via_alternative_port && !missing.includes("alternative_transfer"))
+                missing.push("alternative_transfer");
+
             if ((segment as ISinglePriceSegment).price !== undefined) {
                 const singlePriceSegment = segment as ISinglePriceSegment;
 
@@ -187,6 +207,9 @@ function processRoutes(routes: (RouteDescriptor | RouteExtendedDescriptor)[], so
                 maxSumPriceWithConv += inc;
             } else {
                 const multiPriceSegment = segment as IMultiPriceSegment;
+                if (!multiPriceSegment.prices?.length)
+                    hasNoBasePrice = true;
+
                 if (multiPriceSegment.type === RouteType.SEA_RAIL) {
                     for (const price of multiPriceSegment.prices) {
                         const [inc, incWithConv] = convertToCurrentRate(price.value, price.currency, price.conversation_percents);
@@ -239,8 +262,16 @@ function processRoutes(routes: (RouteDescriptor | RouteExtendedDescriptor)[], so
 
         const services = routeDescriptor[3];
         for (const service of services) {
-            if (!service.checked || service.included || service.price === null || service.currency === null)
+            if (!service.checked || service.included)
                 continue;
+
+            if (service.price === null || service.currency === null) {
+                missing.push(`service:${service.name}`);
+                continue;
+            }
+
+            if (service.estimated)
+                missing.push(`estimate:${service.name}`);
 
             // A service carries its leg percent, applied once in the with-conversion total even for rouble services.
             const [inc, incWithConv] = convertToCurrentRate(service.price, service.currency, service.conversation_percents ?? 0, true);
@@ -257,6 +288,17 @@ function processRoutes(routes: (RouteDescriptor | RouteExtendedDescriptor)[], so
         minSumPriceWithConv = roundPrice(minSumPriceWithConv);
         maxSumPriceWithConv = roundPrice(maxSumPriceWithConv);
 
+        if (hasNoBasePrice)
+            missing.unshift("base_price");
+
+        const uniqueMissing = [...new Set(missing)];
+
+        const completeness: RouteCompleteness = hasNoBasePrice
+            ? "no_base_price"
+            : uniqueMissing.length
+                ? "incomplete"
+                : "complete";
+
         result[key] = [
             routeDescriptor,
             [
@@ -267,14 +309,16 @@ function processRoutes(routes: (RouteDescriptor | RouteExtendedDescriptor)[], so
                     ? [minSumPriceWithConv, maxSumPriceWithConv]
                     : minSumPriceWithConv) as PriceDescriptor,
                 route.length === 2 ? (route as RouteExtendedDescriptor)[1][2] : false,
+                completeness,
+                uniqueMissing,
             ],
         ];
     }
 
     if (sort)
         result.sort((a: RouteExtendedDescriptor, b: RouteExtendedDescriptor) =>
-            (Number.isNaN(a[1][1]) ? (a[1][1] as PriceRange)[0] : a[1][1] as number)
-            - (Number.isNaN(b[1][1]) ? (b[1][1] as PriceRange)[0] : b[1][1] as number));
+            completenessRank[a[1][3]] - completenessRank[b[1][3]]
+            || sortablePrice(a[1][1]) - sortablePrice(b[1][1]));
 
     return result;
 }

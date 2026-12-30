@@ -32,6 +32,9 @@ const checked = computed<boolean>({
             <span v-if="service.included">включено в тариф</span>
             <span v-else-if="service.price === null || service.currency === null">цена не уточнена</span>
             <span v-else>{{ service.price }} {{ service.currency }}</span>
+            <div v-if="service.estimated" class="text-muted">
+                оценка по аналогичному маршруту<template v-if="service.estimate_source_label">: {{ service.estimate_source_label }}</template>
+            </div>
         </div>
     </div>
 </template>

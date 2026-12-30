@@ -1,9 +1,11 @@
 import type { IService } from "./Service";
 
+export type RouteCompleteness = "complete" | "incomplete" | "no_base_price";
+
 export type RouteExtendedDescriptor = [
     RouteDescriptor,
     // boolean = selected in commercial proposal
-    [PriceDescriptor, PriceDescriptor, boolean],
+    [PriceDescriptor, PriceDescriptor, boolean, RouteCompleteness, string[]],
 ];
 export type PriceDescriptor = number | PriceRange;
 export type PriceRange = [number, number];
@@ -24,6 +26,7 @@ export interface IDrop {
 }
 
 interface ISegment {
+    id?: string | number;
     company: string;
     type: RouteType;
 
@@ -39,6 +42,7 @@ interface ISegment {
     container_transfer_terms: string;
     container_shipment_terms: string;
     container_substituted?: boolean;
+    arrived_via_alternative_port?: boolean;
 
     comment?: string;
     timetable?: string;

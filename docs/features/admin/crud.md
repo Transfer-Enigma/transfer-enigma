@@ -30,6 +30,10 @@ would duplicate it is 409. Deleting a container still referenced by a
 price, a service price, or a drop-off is 409; an unused container
 deletes normally.
 
+Alternative-port links are a CRUD resource too (`/db/alternative-ports`,
+fields `point_id, alternative_point_id`): both points must exist, a point
+cannot be its own alternative, and the pair is unique (409 on duplicates).
+
 ## Architecture
 
 - `api/data_browser.py`: thin route definitions only, delegates to the
