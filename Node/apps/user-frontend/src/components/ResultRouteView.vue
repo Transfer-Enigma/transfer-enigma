@@ -8,6 +8,10 @@ import type {
 import MultiPriceSegment from "@/components/routes/MultiPriceSegment.vue";
 import SinglePriceSegment from "@/components/routes/SinglePriceSegment.vue";
 import PriceWithCurrency from "@/components/PriceWithCurrency.vue";
+import { describeMissing } from "@/services/calculator";
+import { guardBadge, sanctionsBadge } from "@/services/cargo";
+
+import type { ICargoCheckResult } from "@/interfaces/Cargo";
 
 import { useRates } from "@/stores/rates";
 import { computed, inject, nextTick, ref, watch } from "vue";
@@ -36,6 +40,15 @@ const allRoutesSelected: Ref<boolean> = inject("allRoutesSelected") || ref(false
 const allRoutesSelectedSignalRef: Ref<boolean> = inject("allRoutesSelectedSignal") || ref(false);
 const isDemoModeActive: Ref<boolean> = inject("isDemoModeActive") || ref(false);
 const routeSelected = ref<boolean>(props.route[1][2]);
+
+const missingLabels = computed((): string[] =>
+    (props.route[1][4] ?? []).map(describeMissing)
+);
+
+const cargoCheck = inject<Ref<ICargoCheckResult | null>>("cargoCheck", ref(null));
+const hasRailSegment = computed(() =>
+    segments.value.some((segment) => segment.type === "RAIL" || segment.type === "SEA_RAIL")
+);
 
 let quiteSelect: boolean = false;
 
@@ -68,6 +81,19 @@ watch(allRoutesSelectedSignalRef, () => (routeSelected.value = allRoutesSelected
             </div>
         </div>
 
+        <div v-if="props.route[1][3] === 'complete'" class="text-muted mb-2">Полный расчёт</div>
+        <div v-else class="alert alert-warning mb-2" role="alert">
+            Неполный расчёт: {{ missingLabels.join("; ") }}
+        </div>
+
+        <div v-if="cargoCheck" class="mb-2 d-flex flex-wrap gap-2 align-items-center">
+            <span class="badge" :class="sanctionsBadge(cargoCheck).className">{{ sanctionsBadge(cargoCheck).text }}</span>
+            <span v-if="hasRailSegment" class="badge" :class="guardBadge(cargoCheck).className">{{ guardBadge(cargoCheck).text }}</span>
+            <small v-if="cargoCheck.assumption_value !== null" class="text-muted">
+                Допущение: цена ниже порога {{ cargoCheck.assumption_value }} {{ cargoCheck.assumption_currency }}
+            </small>
+        </div>
+
         <div class="segments row">
             <div class="segment col-md m-2" :key="i" v-for="(segment, i) in segments">
                 <div class="row">
@@ -82,6 +108,9 @@ watch(allRoutesSelectedSignalRef, () => (routeSelected.value = allRoutesSelected
                             v-else
                             @update:price="([val, priceIndex]) => $emit('update:multiPrice', val, priceIndex, i)"
                         />
+                        <div v-if="segment.arrived_via_alternative_port" class="text-warning">
+                            Прибытие через альтернативный порт
+                        </div>
                         <div v-if="segment.container_substituted" class="text-warning">
                             Тариф по другому типу контейнера:
                             {{ (segment as ISinglePriceSegment).container?.name ?? (segment as IMultiPriceSegment).prices?.[0]?.container?.name }}

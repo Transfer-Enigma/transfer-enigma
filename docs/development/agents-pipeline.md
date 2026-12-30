@@ -204,6 +204,7 @@ Module prefixes (canonical list):
 | `Admin Frontend:` | React app only |
 | `Database:` | Alembic migrations, SQL scripts |
 | `Nginx:` | nginx config changes |
+| `Docker:` | docker-compose changes |
 | `Termux:` | the `termux/` port |
 | `Docs:` | documentation only |
 | `CI:` | CI/CD workflow changes |

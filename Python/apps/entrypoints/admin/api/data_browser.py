@@ -6,6 +6,22 @@ from fastapi.params import Depends
 from data.settings.cached import delete_settings_cache, set_settings_cache
 from entrypoints.admin.dependencies.auth import request_auth
 from entrypoints.admin.schemas.data_browser import (
+    AlternativePortCreate,
+    AlternativePortPatch,
+    AlternativePortResponse,
+    AlternativePortUpdate,
+    CargoCodeMappingCreate,
+    CargoCodeMappingPatch,
+    CargoCodeMappingResponse,
+    CargoCodeMappingUpdate,
+    CargoGuardCreate,
+    CargoGuardPatch,
+    CargoGuardResponse,
+    CargoGuardUpdate,
+    CargoSanctionCreate,
+    CargoSanctionPatch,
+    CargoSanctionResponse,
+    CargoSanctionUpdate,
     CompanyCreate,
     CompanyPatch,
     CompanyResponse,
@@ -34,6 +50,8 @@ from entrypoints.admin.schemas.data_browser import (
     SettingPatch,
     SettingResponse,
 )
+from services.crud.alternative_ports import crud_alternative_ports
+from services.crud.cargo import crud_cargo_code_mappings, crud_cargo_guards, crud_cargo_sanctions
 from services.crud.companies import crud_companies
 from services.crud.containers import crud_containers
 from services.crud.drop_off import crud_drop_off
@@ -243,6 +261,262 @@ async def delete_point_synonym(
 ):
     async with db.session_context() as session:
         await crud_point_synonyms.delete(session, synonym_id)
+
+
+# ─── Alternative ports ──────────────────────────────────────────────────────────
+
+
+@router.get("/alternative-ports", response_model=list[AlternativePortResponse])
+async def list_alternative_ports(
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        return await crud_alternative_ports.list(session)
+
+
+@router.get("/alternative-ports/{alternative_port_id}", response_model=AlternativePortResponse)
+async def get_alternative_port(
+    alternative_port_id: int,
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        return await crud_alternative_ports.get(session, alternative_port_id)
+
+
+@router.post("/alternative-ports", response_model=AlternativePortResponse, status_code=201)
+async def create_alternative_port(
+    payload: AlternativePortCreate,
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        return await crud_alternative_ports.create(session, payload)
+
+
+@router.put("/alternative-ports/{alternative_port_id}", response_model=AlternativePortResponse)
+async def update_alternative_port(
+    alternative_port_id: int,
+    payload: AlternativePortUpdate,
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        return await crud_alternative_ports.update(session, alternative_port_id, payload)
+
+
+@router.patch("/alternative-ports/{alternative_port_id}", response_model=AlternativePortResponse)
+async def patch_alternative_port(
+    alternative_port_id: int,
+    payload: AlternativePortPatch,
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        return await crud_alternative_ports.patch(session, alternative_port_id, payload)
+
+
+@router.delete("/alternative-ports/{alternative_port_id}", status_code=204)
+async def delete_alternative_port(
+    alternative_port_id: int,
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        await crud_alternative_ports.delete(session, alternative_port_id)
+
+
+# ─── CargoSanction ──────────────────────────────────────────────────────────
+
+
+@router.get("/cargo-sanctions", response_model=list[CargoSanctionResponse])
+async def list_cargo_sanctions(
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        return await crud_cargo_sanctions.list(session)
+
+
+@router.get("/cargo-sanctions/{cargo_sanction_id}", response_model=CargoSanctionResponse)
+async def get_cargo_sanction(
+    cargo_sanction_id: int,
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        return await crud_cargo_sanctions.get(session, cargo_sanction_id)
+
+
+@router.post("/cargo-sanctions", response_model=CargoSanctionResponse, status_code=201)
+async def create_cargo_sanction(
+    payload: CargoSanctionCreate,
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        return await crud_cargo_sanctions.create(session, payload)
+
+
+@router.put("/cargo-sanctions/{cargo_sanction_id}", response_model=CargoSanctionResponse)
+async def update_cargo_sanction(
+    cargo_sanction_id: int,
+    payload: CargoSanctionUpdate,
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        return await crud_cargo_sanctions.update(session, cargo_sanction_id, payload)
+
+
+@router.patch("/cargo-sanctions/{cargo_sanction_id}", response_model=CargoSanctionResponse)
+async def patch_cargo_sanction(
+    cargo_sanction_id: int,
+    payload: CargoSanctionPatch,
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        return await crud_cargo_sanctions.patch(session, cargo_sanction_id, payload)
+
+
+@router.delete("/cargo-sanctions/{cargo_sanction_id}", status_code=204)
+async def delete_cargo_sanction(
+    cargo_sanction_id: int,
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        await crud_cargo_sanctions.delete(session, cargo_sanction_id)
+
+
+# ─── CargoGuard ──────────────────────────────────────────────────────────
+
+
+@router.get("/cargo-guards", response_model=list[CargoGuardResponse])
+async def list_cargo_guards(
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        return await crud_cargo_guards.list(session)
+
+
+@router.get("/cargo-guards/{cargo_guard_id}", response_model=CargoGuardResponse)
+async def get_cargo_guard(
+    cargo_guard_id: int,
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        return await crud_cargo_guards.get(session, cargo_guard_id)
+
+
+@router.post("/cargo-guards", response_model=CargoGuardResponse, status_code=201)
+async def create_cargo_guard(
+    payload: CargoGuardCreate,
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        return await crud_cargo_guards.create(session, payload)
+
+
+@router.put("/cargo-guards/{cargo_guard_id}", response_model=CargoGuardResponse)
+async def update_cargo_guard(
+    cargo_guard_id: int,
+    payload: CargoGuardUpdate,
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        return await crud_cargo_guards.update(session, cargo_guard_id, payload)
+
+
+@router.patch("/cargo-guards/{cargo_guard_id}", response_model=CargoGuardResponse)
+async def patch_cargo_guard(
+    cargo_guard_id: int,
+    payload: CargoGuardPatch,
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        return await crud_cargo_guards.patch(session, cargo_guard_id, payload)
+
+
+@router.delete("/cargo-guards/{cargo_guard_id}", status_code=204)
+async def delete_cargo_guard(
+    cargo_guard_id: int,
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        await crud_cargo_guards.delete(session, cargo_guard_id)
+
+
+# ─── CargoCodeMapping ──────────────────────────────────────────────────────────
+
+
+@router.get("/cargo-code-mappings", response_model=list[CargoCodeMappingResponse])
+async def list_cargo_code_mappings(
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        return await crud_cargo_code_mappings.list(session)
+
+
+@router.get("/cargo-code-mappings/{cargo_code_mapping_id}", response_model=CargoCodeMappingResponse)
+async def get_cargo_code_mapping(
+    cargo_code_mapping_id: int,
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        return await crud_cargo_code_mappings.get(session, cargo_code_mapping_id)
+
+
+@router.post("/cargo-code-mappings", response_model=CargoCodeMappingResponse, status_code=201)
+async def create_cargo_code_mapping(
+    payload: CargoCodeMappingCreate,
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        return await crud_cargo_code_mappings.create(session, payload)
+
+
+@router.put("/cargo-code-mappings/{cargo_code_mapping_id}", response_model=CargoCodeMappingResponse)
+async def update_cargo_code_mapping(
+    cargo_code_mapping_id: int,
+    payload: CargoCodeMappingUpdate,
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        return await crud_cargo_code_mappings.update(session, cargo_code_mapping_id, payload)
+
+
+@router.patch("/cargo-code-mappings/{cargo_code_mapping_id}", response_model=CargoCodeMappingResponse)
+async def patch_cargo_code_mapping(
+    cargo_code_mapping_id: int,
+    payload: CargoCodeMappingPatch,
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        return await crud_cargo_code_mappings.patch(session, cargo_code_mapping_id, payload)
+
+
+@router.delete("/cargo-code-mappings/{cargo_code_mapping_id}", status_code=204)
+async def delete_cargo_code_mapping(
+    cargo_code_mapping_id: int,
+    _: Annotated[None, Depends(request_auth)],
+    db: Annotated[Database, Depends(get_database)],
+):
+    async with db.session_context() as session:
+        await crud_cargo_code_mappings.delete(session, cargo_code_mapping_id)
 
 
 # ─── Containers ────────────────────────────────────────────────────────────────
