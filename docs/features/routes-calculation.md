@@ -81,7 +81,9 @@ up to six letters/digits, e.g. `20DC`, `20HC` or `45RF`; size-only values
 `20`/`40` are not accepted) and a cargo weight.
 Containers whose size matches and whose weight range contains
 the weight are candidates. Prices are looked up per container; a route
-without a price for the requested container is not returned.
+without a price for the requested container still returns, with an
+empty price list on the segment — the UI marks it as having no base
+price instead of hiding it.
 
 For any request, containers of the requested size with any type
 suffix are candidates, so a route priced only for another same-size
@@ -123,8 +125,7 @@ Service price states are distinct and never collapsed into each other:
 - an explicit `0` is a real zero price and stays on the route;
 - a missing price or currency stays unknown (`None`) — no value is
   invented at load time or on the card, and the service is not added
-  to the total (marking totals with unknown services as incomplete
-  is the next PR in the stack);
+  to the total;
 - a service included in the main tariff (`included`, from FESCO
   `InclMainServicePrice`) is shown but never charged again.
 
@@ -136,6 +137,22 @@ same `conversation_percents` as its leg, and the frontend applies
 that percentage once in the with-conversion total for charged
 services of any currency, roubles included; leg prices keep the
 existing rule that the percentage applies only to non-rouble prices.
+
+### Service analogues
+
+When a service price is unknown, the calculator may fill it from an
+analogous route already in the loaded tables (internal source only,
+never for FESCO). A candidate must match the minimal conditions: the
+same leg (segment type and start/end points — the terminal is part of
+the point), the same service, the same container binding (general or
+the exact container), a validity period containing the dispatch date,
+the same currency when the target currency is known, and the same VAT
+treatment (`vat_included`, `None` included). Among candidates the
+freshest period wins. The filled price joins the total but is marked
+`estimated` with the source segment and a label; it is never persisted
+and never overwrites a confirmed price, so estimates cannot chain.
+Switching the service off removes the estimate from the total, and an
+estimated price keeps the route out of the `complete` group.
 
 ## Deduplication and expired routes
 
@@ -164,6 +181,22 @@ Each route carries: segments (carrier, type, dates, points, prices per
 container, transshipment/loading conditions), a flat services list (name,
 description, price, currency, mandatory, default-selected), the drop-off
 when found, and the expired flag.
+
+## Completeness and ordering
+
+The calculator classifies every route before sorting:
+
+1. `complete` — every segment has a base price and every charged
+   service has a known price and currency;
+2. `incomplete` — the base price is known, but at least one charged
+   service is unknown (switching that service off completes the route);
+3. `no_base_price` — at least one segment has no price for the
+   requested container.
+
+Results sort by that group first and by the with-conversion total
+within each group. The known part of an incomplete total is still
+shown; the card names exactly what is missing. Toggling a service
+recomputes the classification.
 
 ## Feature flags
 
